@@ -354,46 +354,31 @@ export function scoreWfc(
 
 // ─── Verdict → DB columns ─────────────────────────────────────────────────────
 
-export interface WfcColumnValues {
-  wfcPlugs: string;
-  wfcPrayerRoom: boolean;
-  wfcNoiseLevel: string;
-  wfcParking: string;
-  wfcWifiAvailable: boolean;
-  wfcWifiSpeed: string | null;
-  wfcSeatingCapacity: string;
-  wfcTimeLimitHours: number | null;
-  wfcFood: boolean;
-}
-
 /**
- * Map a verdict onto the flat `places` columns. Only review/API-backed values
- * are used; assumed defaults fall back to the same neutral values that
- * sync-from-maps writes, so nothing is asserted that wasn't observed.
+ * Map a verdict onto the flat `places` columns. A dimension without evidence
+ * becomes null, which the UI shows as "Unknown"; nothing is defaulted.
  */
-export function verdictToColumns(verdict: WfcVerdict): WfcColumnValues {
-  const pick = (dim: Dimension): DimensionVerdict | undefined =>
-    verdict.dimensions.find((v) => v.dimension === dim);
+export function verdictToColumns(verdict: WfcVerdict) {
+  const value = (dim: Dimension): string | null =>
+    verdict.dimensions.find((v) => v.dimension === dim)?.value ?? null;
 
-  const wifiAvailable = pick("wifi_available");
-  const wifiSpeed = pick("wifi_speed");
-  const plugs = pick("plugs");
-  const noise = pick("noise");
-  const seating = pick("seating_capacity");
-  const parking = pick("parking");
-  const food = pick("food");
+  const wifiAvailable = value("wifi_available");
+  const wifiSpeed = value("wifi_speed");
+  const food = value("food");
+  const prayer = verdict.prayerRoom.status;
 
   return {
-    wfcPlugs: plugs?.value ?? "limited",
-    // Only an on-site room sets the boolean the UI filters on. "nearby" is a
-    // different fact and belongs in the curator note, not this column.
-    wfcPrayerRoom: verdict.prayerRoom.status === "onsite",
-    wfcNoiseLevel: noise?.value ?? "moderate",
-    wfcParking: parking?.value ?? "none",
-    wfcWifiAvailable: wifiAvailable ? wifiAvailable.value === "true" : true,
-    wfcWifiSpeed: wifiSpeed?.value ?? null,
-    wfcSeatingCapacity: seating?.value ?? "medium",
-    wfcTimeLimitHours: null,
-    wfcFood: food ? food.value !== "poor" : false,
+    wfcPlugs: value("plugs"),
+    // "nearby" is a mosque next door, not an answer about the cafe itself.
+    wfcPrayerRoom: prayer === "onsite" ? true : prayer === "absent" ? false : null,
+    wfcNoiseLevel: value("noise"),
+    wfcParking: value("parking"),
+    // A review rating the speed also tells us there is wifi.
+    wfcWifiAvailable: wifiAvailable !== null ? wifiAvailable === "true" : wifiSpeed !== null ? true : null,
+    wfcWifiSpeed: wifiSpeed,
+    wfcSeatingCapacity: value("seating_capacity"),
+    // Serving bad food is still serving food.
+    wfcFood: food !== null ? true : null,
+    verdict: JSON.stringify(verdict),
   };
 }

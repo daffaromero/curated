@@ -2,60 +2,29 @@
 /**
  * scripts/db-seed.ts
  *
- * Seeds curated.db from the existing src/data/places.ts file.
+ * Seeds curated.db from src/data/places.ts if you have one, otherwise from the
+ * fictional sample cafes.
  * Run once (or with --reset to wipe + reseed):
  *
  *   bun run db:seed
  *   bun run db:seed --reset
  */
 
-import { db, sqlite } from "../server/db/client";
+import { db } from "../server/db/client";
 import { places as placesTable } from "../server/db/schema";
-import { places as rawPlaces } from "../src/data/places";
 import { eq } from "drizzle-orm";
+import { existsSync } from "fs";
+import { join } from "path";
+import { buildSamplePlaces } from "../src/data/sample-places";
+import type { Place } from "../src/types/place";
+
+// A personal, gitignored list wins if there is one; everyone else gets samples.
+const PERSONAL = join(import.meta.dir, "../src/data/places.ts");
+const rawPlaces: Place[] = existsSync(PERSONAL)
+  ? (await import(PERSONAL)).places
+  : await buildSamplePlaces();
 
 const isReset = process.argv.includes("--reset");
-
-// Create table if not exists (drizzle-kit push handles migrations, but
-// this lets the seed script work standalone without running push first)
-sqlite.run(`
-  CREATE TABLE IF NOT EXISTS places (
-    id TEXT PRIMARY KEY,
-    name TEXT NOT NULL,
-    city TEXT NOT NULL,
-    area TEXT NOT NULL DEFAULT '',
-    address TEXT NOT NULL DEFAULT '',
-    lat REAL NOT NULL DEFAULT 0,
-    lng REAL NOT NULL DEFAULT 0,
-    google_place_id TEXT,
-    photos TEXT NOT NULL DEFAULT '[]',
-    google_rating REAL,
-    total_ratings INTEGER,
-    opening_hours TEXT NOT NULL DEFAULT '[]',
-    website TEXT,
-    instagram TEXT,
-    curator_note TEXT,
-    wfc_plugs TEXT NOT NULL DEFAULT 'limited',
-    wfc_prayer_room INTEGER NOT NULL DEFAULT 0,
-    wfc_noise_level TEXT NOT NULL DEFAULT 'moderate',
-    wfc_parking TEXT NOT NULL DEFAULT 'none',
-    wfc_wifi_available INTEGER NOT NULL DEFAULT 1,
-    wfc_wifi_speed TEXT,
-    wfc_wifi_password INTEGER NOT NULL DEFAULT 1,
-    wfc_seating_types TEXT NOT NULL DEFAULT '[]',
-    wfc_seating_capacity TEXT NOT NULL DEFAULT 'medium',
-    wfc_time_limit_hours REAL,
-    wfc_coffee_specialty INTEGER NOT NULL DEFAULT 0,
-    wfc_non_coffee INTEGER NOT NULL DEFAULT 1,
-    wfc_food INTEGER NOT NULL DEFAULT 0,
-    wfc_menu_highlights TEXT NOT NULL DEFAULT '[]',
-    wfc_price_range INTEGER NOT NULL DEFAULT 2,
-    tags TEXT NOT NULL DEFAULT '[]',
-    last_verified TEXT NOT NULL DEFAULT '',
-    created_at TEXT NOT NULL DEFAULT (current_timestamp),
-    updated_at TEXT NOT NULL DEFAULT (current_timestamp)
-  )
-`);
 
 if (isReset) {
   console.log("🗑️   Clearing existing places…");
@@ -76,7 +45,7 @@ for (const place of rawPlaces) {
     .get();
 
   if (existing && !isReset) {
-    console.log(`   ↩  ${place.name} — already in DB, skipping`);
+    console.log(`   ↩  ${place.name}, already in DB, skipping`);
     skipped++;
     continue;
   }
@@ -115,6 +84,7 @@ for (const place of rawPlaces) {
       wfcPriceRange: place.wfc.menu.priceRange,
       tags: JSON.stringify(place.tags),
       lastVerified: place.lastVerified,
+      verdict: place.verdict ? JSON.stringify(place.verdict) : null,
     })
     .onConflictDoUpdate({
       target: placesTable.id,

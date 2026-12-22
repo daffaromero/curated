@@ -49,15 +49,13 @@ import { aggregateSignals } from "./lib/aggregator";
 import { computePopularity, trendingScore } from "./lib/trend-analyzer";
 import { findExistingPlace } from "./lib/place-dedup";
 import { scoreWfc, verdictToColumns } from "./lib/wfc-score";
+import { apiCallCounts, totalApiCalls } from "./lib/api-calls";
 import {
-  apiCallCounts,
   findNearestPrayerSpace,
   mapPriceLevel,
-  photoUrl,
   placeDetails,
   textSearchAll,
   toRawReviews,
-  totalApiCalls,
 } from "./lib/places-api";
 import type { PlaceDetails, PlaceSummary } from "./lib/places-api";
 import type { WfcVerdict } from "./lib/wfc-score";
@@ -205,7 +203,7 @@ interface CandidateReport {
   dimensions: WfcVerdict["dimensions"];
   reasons: string[];
   /** What happened at write time. */
-  action: "inserted" | "would-insert" | "below-threshold" | "duplicate" | "error";
+  action: "inserted" | "would-insert" | "below-threshold" | "error";
   actionDetail?: string;
 }
 
@@ -259,6 +257,7 @@ if (discovered.size === 0 && searchFailures.length > 0) {
   console.error(`    ${searchFailures[0]}`);
   console.error(`\n    Check GOOGLE_PLACES_API_KEY, and that the Places API (New) is`);
   console.error(`    enabled for the project with billing active.\n`);
+  console.error(`    API calls: ${totalApiCalls()} ${JSON.stringify(apiCallCounts())}\n`);
   process.exit(1);
 }
 
@@ -278,7 +277,7 @@ const existingRows = db
   .from(placesTable)
   .all();
 
-const reject = { closed: 0, notCafe: 0, lowRating: 0, thinReviews: 0, alreadyHave: 0 };
+const reject = { closed: 0, notCafe: 0, lowRating: 0, thinReviews: 0, alreadyHave: 0, duplicateInRun: 0 };
 const shortlist: Array<{ place: PlaceSummary; area: Area }> = [];
 
 for (const entry of discovered.values()) {
@@ -349,6 +348,21 @@ for (const [i, { place, area }] of candidates.entries()) {
   const name = place.displayName?.text ?? "(unnamed)";
   const position = `[${i + 1}/${candidates.length}]`;
   console.log(`${position} 📍 ${name} (${area.name})`);
+
+  // Google sometimes lists one cafe under two ids. The filter stage only knew
+  // about rows that existed before this run, so check again against the rows
+  // accepted since, before spending any calls on it.
+  const twin = findExistingPlace(existingRows, {
+    name,
+    lat: place.location!.latitude,
+    lng: place.location!.longitude,
+    googlePlaceId: place.id,
+  });
+  if (twin) {
+    reject.duplicateInRun++;
+    console.log(`         ↩ same place as "${twin.place.id}" (${twin.reason}), skipped`);
+    continue;
+  }
 
   let details: PlaceDetails;
   try {
@@ -429,7 +443,6 @@ for (const [i, { place, area }] of candidates.entries()) {
   }
 
   const id = makeReadableId(name, area.name, taken);
-  const columns = verdictToColumns(verdict);
   const nearbyNote =
     verdict.prayerRoom.status === "nearby" && verdict.prayerRoom.nearest
       ? ` Prayer: ${verdict.prayerRoom.nearest.name} ${verdict.prayerRoom.nearest.meters}m away.`
@@ -448,9 +461,9 @@ for (const [i, { place, area }] of candidates.entries()) {
     // name+proximity fallback in place-dedup is what keeps sync:maps from
     // re-adding this row later.
     mapsPath: null,
-    photos: JSON.stringify(
-      (details.photos ?? []).slice(0, 3).map((p) => photoUrl(GOOGLE_KEY, p.name))
-    ),
+    // Places photo URLs only work with the API key in the query string, and this
+    // column is served publicly by /api/places. Never store them.
+    photos: "[]",
     googleRating: details.rating ?? null,
     totalRatings: details.userRatingCount ?? null,
     openingHours: JSON.stringify(details.regularOpeningHours?.weekdayDescriptions ?? []),
@@ -459,20 +472,8 @@ for (const [i, { place, area }] of candidates.entries()) {
       `Auto-discovered ${new Date().toISOString().slice(0, 10)}: WFC ${verdict.score}/100 ` +
       `(${verdict.label}, ${Math.round(verdict.coverage * 100)}% coverage). ` +
       `${verdict.reasons.join("; ")}.${nearbyNote} Unverified: visit to confirm.`,
-    wfcPlugs: columns.wfcPlugs,
-    wfcPrayerRoom: columns.wfcPrayerRoom,
-    wfcNoiseLevel: columns.wfcNoiseLevel,
-    wfcParking: columns.wfcParking,
-    wfcWifiAvailable: columns.wfcWifiAvailable,
-    wfcWifiSpeed: columns.wfcWifiSpeed,
-    wfcWifiPassword: true,
-    wfcSeatingTypes: JSON.stringify(details.outdoorSeating ? ["solo", "outdoor"] : ["solo"]),
-    wfcSeatingCapacity: columns.wfcSeatingCapacity,
-    wfcTimeLimitHours: columns.wfcTimeLimitHours,
-    wfcCoffeeSpecialty: details.servesCoffee ?? true,
-    wfcNonCoffee: true,
-    wfcFood: columns.wfcFood,
-    wfcMenuHighlights: "[]",
+    ...verdictToColumns(verdict),
+    wfcSeatingTypes: JSON.stringify(details.outdoorSeating ? ["outdoor"] : []),
     wfcPriceRange: mapPriceLevel(details.priceLevel),
     tags: JSON.stringify(["auto-discovered", "unverified"]),
     lastVerified: "",
@@ -535,7 +536,7 @@ const nearMushola = reports.filter((r) => r.prayerRoom.status === "nearby").leng
 
 console.log("─".repeat(78));
 console.log(`   Discovered:      ${discovered.size}`);
-console.log(`   Interrogated:    ${candidates.length}`);
+console.log(`   Interrogated:    ${reports.length}`);
 console.log(`   Mushola on site: ${withMushola}   nearby: ${nearMushola}`);
 console.log(`   ${opts.dryRun ? "Would insert" : "Inserted"}:    ${opts.dryRun ? wouldInsert : inserted}`);
 console.log(`   API calls:       ${totalApiCalls()} ${JSON.stringify(apiCallCounts())}`);
@@ -572,7 +573,7 @@ const md: string[] = [
   `# Cafe discovery, ${new Date().toISOString().slice(0, 10)}`,
   "",
   `Areas: ${targetAreas.map((a) => a.name).join(", ")}`,
-  `Discovered ${discovered.size} cafes, interrogated ${candidates.length}, ` +
+  `Discovered ${discovered.size} cafes, interrogated ${reports.length}, ` +
     `${opts.dryRun ? "would insert" : "inserted"} ${opts.dryRun ? wouldInsert : inserted}.`,
   "",
   "Scores are inferred from at most 5 Google reviews per cafe. `Cov` is how much of the",

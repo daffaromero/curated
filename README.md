@@ -1,219 +1,77 @@
-# Curated.
+# Curated
 
-> The best cafes to work from in Jakarta and Yogyakarta — vetted for WiFi, plugs, noise level, prayer rooms, and more.
+Finds cafes you can work from in Jakarta and Yogyakarta by reading their reviews, in Indonesian and English, and scoring them on WiFi, power outlets, noise and more. When the reviews don't say enough, it answers "unknown" instead of guessing.
 
-A personal encyclopedia of WFC (Work From Cafe) places. Each entry is hand-curated with real WFC data: internet speed, plug availability, noise level, prayer room access, seating types, menu price range, and opening hours.
+**[Live demo](https://daffaromero.github.io/curated/)** · **[Paste a review and watch it score](https://daffaromero.github.io/curated/try)**
 
----
+![Cafes with a score and how much evidence is behind it](docs/browse.png)
 
-## Stack
+The demo uses fictional cafes and made-up reviews. The scoring code is the same code the real pipeline runs.
 
-| Layer | Technology |
-|---|---|
-| Runtime | [Bun](https://bun.sh) 1.x |
-| Frontend | React 19 + TypeScript + Vite 8 |
-| Styling | Tailwind CSS v4 |
-| Routing | React Router v7 |
-| API server | [Hono](https://hono.dev) on Bun |
-| Database | SQLite via `bun:sqlite` + [Drizzle ORM](https://orm.drizzle.team) |
-| Icons | [Lucide React](https://lucide.dev) |
+## How a score is made
 
----
+Take three reviews:
 
-## Project structure
+- "Wifinya kenceng, tapi colokannya cuma sedikit dan rame"
+- "Fast wifi but few outlets, and it gets noisy"
+- "Tidak ada mushola"
 
-```
-.
-├── server/
-│   ├── db/
-│   │   ├── schema.ts       # Drizzle table definitions
-│   │   └── client.ts       # SQLite connection (WAL mode)
-│   ├── routes/
-│   │   └── places.ts       # GET /api/places, GET /api/places/:id
-│   └── index.ts            # Hono app + static file serving
-├── src/
-│   ├── components/         # Shared UI (Header, Badge, PlaceCard, FilterBar)
-│   ├── hooks/              # usePlaces(), usePlace() — fetch from API
-│   ├── layouts/            # RootLayout with Header + footer
-│   ├── lib/                # cn(), label/colour mappers
-│   ├── pages/              # BrowsePage, PlaceDetailPage
-│   └── types/              # Place, WfcFeatures, PlaceFilters types
-├── scripts/
-│   ├── db-seed.ts          # Seed curated.db from src/data/places.ts
-│   ├── seed-places.ts      # Fetch new places from Google Places API
-│   ├── discover-cafes.ts   # Sweep Maps for cafes, score WFC + mushola, write DB
-│   ├── analyze-reviews.ts  # ML review analysis pipeline (orchestrator)
-│   └── lib/
-│       ├── keywords.ts     # Bilingual (ID/EN) keyword signal rules
-│       ├── signal-extractor.ts  # Keyword + LLM (gpt-4o-mini) extraction
-│       ├── aggregator.ts   # Weighted confidence aggregation
-│       ├── trend-analyzer.ts   # Trend windows + popularity scoring
-│       ├── places-api.ts   # Google Places API (New) client
-│       ├── wfc-score.ts    # Coverage-aware WFC score + mushola verdict
-│       ├── place-dedup.ts  # Cross-source place identity matching
-│       └── geo.ts          # Haversine distance
-├── curated.db              # Local SQLite database (gitignored)
-└── drizzle.config.ts       # Drizzle Kit config
-```
+| Dimension | Heard | Points |
+|---|---|---:|
+| WiFi speed | fast ("kenceng", "fast wifi") | 20 / 20 |
+| Power outlets | limited ("cuma sedikit", "few outlets") | 10 / 20 |
+| Noise | loud ("rame", "noisy") | 2 / 20 |
+| Seating, food, parking, time limit, WiFi present | nobody said | left out |
 
----
+The score is 32 of 60 possible points, so **53/100 at 60% coverage**. Coverage is the share of the 100-point rubric that has evidence.
 
-## Getting started
+- A dimension nobody mentions is left out. It lowers coverage, not the score.
+- Under 35% coverage the label is `unknown`, whatever the score, and the cafe is not saved.
+- "Tidak ada mushola" (no prayer room) is understood as an absence, not a mention. Prayer rooms are reported but not scored.
 
-### Prerequisites
+## Run it
 
-- [Bun](https://bun.sh) ≥ 1.1
-
-### Install
+You need [Bun](https://bun.sh) 1.1 or later. No API keys.
 
 ```bash
 bun install
+bun run db:seed   # six fictional cafes
+bun run dev       # http://localhost:5173
 ```
 
-### Seed the database
+`bun test` runs the tests, including the full discovery script against a fake Google API.
+
+## Discovering real cafes
 
 ```bash
-bun run db:seed
+GOOGLE_PLACES_API_KEY=... bun run discover:cheap   # small dry run, nothing written
+GOOGLE_PLACES_API_KEY=... OPENAI_API_KEY=... bun run discover --city yogyakarta
 ```
 
-This reads `src/data/places.ts` and writes to `curated.db`. Run with `--reset` to wipe and reseed:
+1. **Search** Google Places over a grid of 18 areas.
+2. **Filter** out closed, low-rated and rarely reviewed places, and any already saved. Matching uses the Google place id, then the Maps path, then a similar name within 120 m, because the sources don't share an id.
+3. **Read** up to five reviews each: keyword rules first, then optionally `gpt-4o-mini`.
+4. **Score** as above, and look for a prayer room in the reviews or a mosque nearby.
+5. **Save** cafes scoring at least 55, tagged `unverified`, and write a report to `reports/`.
 
-```bash
-bun run db:seed --reset
-```
+Each run ends with the number of API requests it sent, by type, including retries and OpenAI calls. `--dry-run` makes the same API requests but writes nothing to the database. All flags are listed at the top of [`scripts/discover-cafes.ts`](scripts/discover-cafes.ts).
 
-### Run in development
+Other commands: `bun run analyze` reports what reviews say about saved cafes, and `bun run sync:maps` imports public Google Maps saved lists (set your own in `MAPS_LIST_IDS`).
 
-```bash
-bun run dev
-```
+## Limits
 
-This starts both the Vite dev server (`:5173`) and the Hono API server (`:3001`) concurrently. The Vite proxy forwards `/api/*` to `:3001` — no CORS config needed.
+- Google returns at most five reviews per cafe, so scores are leads to check in person, not facts.
+- Keyword rules handle direct phrasing and short negations. Sarcasm and roundabout wording need the LLM pass.
+- `POST /api/sync` has no login. Don't put the API server on the public internet as it is. The public demo is a static site without it.
 
-### Build for production
+## Where things are
 
-```bash
-bun run build   # tsc + vite build → dist/
-bun run server  # Hono serves dist/ as static + /api routes
-```
-
----
-
-## Scripts
-
-| Command | Description |
+| Path | What |
 |---|---|
-| `bun run dev` | Start Vite + Hono in watch mode |
-| `bun run build` | TypeScript check + Vite production build |
-| `bun run db:seed` | Seed SQLite from `src/data/places.ts` |
-| `bun run db:push` | Push Drizzle schema to `curated.db` |
-| `bun run db:studio` | Open Drizzle Studio to inspect/edit data |
-| `bun run seed` | Fetch new places from Google Places API |
-| `bun run discover` | Sweep Google Maps for cafes, score them, write new rows |
-| `bun run discover:dry` | Same sweep, report only, no DB writes |
-| `bun run discover:cheap` | Small keyword-only dry run (1 page, 10 candidates) |
-| `bun run analyze` | Run ML review analysis pipeline |
-| `bun run analyze:keywords` | Keyword-only analysis (no OpenAI) |
-
----
-
-## Review analysis pipeline
-
-The ML pipeline (`scripts/`) extracts WFC signal from Google Maps reviews:
-
-1. **Signal extraction** — two passes per review: regex keyword rules (bilingual ID/EN) then an optional LLM pass (gpt-4o-mini) for semantic understanding
-2. **Aggregation** — weighted votes per WFC dimension (WiFi speed, plugs, noise, prayer room, etc.) with recency boost and rating-alignment confidence
-3. **Trend analysis** — rolling 30d / 90d / 365d windows with review velocity and rating delta
-4. **Popularity scoring** — composite 0–100 trending score
-
-```bash
-GOOGLE_PLACES_API_KEY=xxx OPENAI_API_KEY=yyy bun run analyze --place anomali-senopati
-GOOGLE_PLACES_API_KEY=xxx bun run analyze:keywords   # free, keyword-only
-```
-
----
-
-## Cafe discovery
-
-`bun run discover` finds cafes nobody has curated yet and answers the two
-questions that decide whether a place is worth the trip: can you work from it,
-and can you pray there.
-
-```bash
-GOOGLE_PLACES_API_KEY=xxx OPENAI_API_KEY=yyy bun run discover:dry
-GOOGLE_PLACES_API_KEY=xxx bun run discover --city yogyakarta --min-score 60
-GOOGLE_PLACES_API_KEY=xxx bun run discover:cheap   # small keyword-only probe
-```
-
-Five stages:
-
-1. **Discover**: text search over an area grid (12 Jakarta areas, 6 Jogja),
-   three query phrasings each, paginated past Google's 20-result page cap.
-2. **Filter**: drop closed, low-rated, and thin-review places, plus anything
-   already in `curated.db`.
-3. **Interrogate**: pull full details (up to 5 reviews + amenity flags) and run
-   them through the same signal pipeline `analyze` uses.
-4. **Score**: a 0-100 WFC score over WiFi, plugs, noise, seating, time limit,
-   food, and parking, plus a mushola verdict.
-5. **Write**: insert rows above `--min-score` (tagged `unverified`, blank
-   `lastVerified`) and emit `reports/discovery-<date>.{json,md}`.
-
-### Reading the score
-
-The score is **normalized over the dimensions with actual evidence**, and
-`coverage` reports how much of the rubric that was. `92/100 at 30% coverage`
-means three reviewers liked the WiFi and nobody mentioned anything else; it is
-not a better cafe than `78/100 at 90% coverage`. Anything under 35% coverage is
-labelled `unknown` and never written to the DB.
-
-### Mushola detection
-
-Two sources, in order:
-
-| Verdict | Means |
-|---|---|
-| `onsite` | Reviews mention a mushola at the cafe. Sets `wfcPrayerRoom = true`. |
-| `nearby` | No review evidence, but a mosque or mushola sits within `--prayer-radius` (default 250m). Recorded in the curator note only. |
-| `absent` | Reviews say there is no prayer room. |
-| `unknown` | Nothing either way. |
-
-Indonesian musholas are usually not tagged with the Places `mosque` type, so the
-proximity probe searches both `mosque` and the text query "mushola".
-
-### Cost control
-
-Every candidate costs one details call plus up to two prayer-probe calls, so the
-defaults stay conservative: `--limit 40` candidates, `--pages 2`. The run prints
-its exact API call count at the end. Start with `discover:cheap`.
-
-Discovered rows are **guesses from at most five reviews**. They land tagged
-`["auto-discovered","unverified"]` with an empty `lastVerified` so they are easy
-to find and confirm in person.
-
----
-
-## Environment variables
-
-| Variable | Used by | Required |
-|---|---|---|
-| `GOOGLE_PLACES_API_KEY` | `seed`, `analyze`, `discover` | For fetching from Google Places API |
-| `OPENAI_API_KEY` | `analyze`, `discover` | For LLM pass in review analysis (optional) |
-| `PORT` | `server/index.ts` | API server port (default: `3001`) |
-
----
-
-## Cities
-
-- **Jakarta** — South Jakarta focus (Senopati, Kemang, SCBD, Sudirman, Menteng, Tebet)
-- **Yogyakarta** — City centre, Prawirotaman, Malioboro area
-
----
-
-## Data model
-
-Each place stores:
-- Identity: name, city, area, address, coordinates, Google Place ID
-- Media: photos (URL array), Google rating + review count
-- Hours + links: opening hours, website, Instagram
-- **WFC features**: WiFi (available, speed, password), plugs, noise level, prayer room, parking, seating (types, capacity, time limit), menu (specialty coffee, food, price range 1–4, highlights)
-- Meta: tags, last-verified date, curator note
+| `scripts/lib/keywords.ts` | Indonesian and English rules, including negation |
+| `scripts/lib/aggregator.ts` | Combines signals from several reviews |
+| `scripts/lib/wfc-score.ts` | Rubric, coverage and labels |
+| `scripts/lib/place-dedup.ts` | Recognises the same cafe across sources |
+| `scripts/discover-cafes.ts` | The discovery pipeline |
+| `server/` | Hono API on Bun, SQLite through Drizzle |
+| `src/` | React 19, Vite, Tailwind CSS v4 |

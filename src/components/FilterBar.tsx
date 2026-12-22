@@ -1,17 +1,6 @@
 import { Search, X } from "lucide-react";
-import { cn } from "@/lib/utils";
+import { cn, DEFAULT_FILTERS, priceRangeText } from "@/lib/utils";
 import type { PlaceFilters } from "../types/place";
-
-const DEFAULT_FILTERS: PlaceFilters = {
-  city: "all",
-  wifiAvailable: false,
-  plugs: "any",
-  prayerRoom: null,
-  noiseLevel: "any",
-  parking: null,
-  maxPriceRange: 4,
-  query: "",
-};
 
 interface FilterBarProps {
   filters: PlaceFilters;
@@ -19,13 +8,6 @@ interface FilterBarProps {
   totalCount: number;
   filteredCount: number;
 }
-
-const PRICE_LABELS: Record<1 | 2 | 3 | 4, string> = {
-  1: "Rp",
-  2: "Rp Rp",
-  3: "Rp Rp Rp",
-  4: "Rp Rp Rp Rp",
-};
 
 export function FilterBar({ filters, onChange, totalCount, filteredCount }: FilterBarProps) {
   const hasActiveFilters =
@@ -53,7 +35,7 @@ export function FilterBar({ filters, onChange, totalCount, filteredCount }: Filt
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-background/60 pointer-events-none" />
           <input
             type="text"
-            placeholder="Search cafes, areas, tags…"
+            placeholder="Search cafes or areas…"
             value={filters.query}
             onChange={(e) => set("query", e.target.value)}
             className="w-full pl-9 pr-4 py-2 bg-background/8 border border-background/20 text-background placeholder:text-background/60 text-sm focus:outline-none focus:border-background/50 transition-colors"
@@ -153,7 +135,7 @@ export function FilterBar({ filters, onChange, totalCount, filteredCount }: Filt
         >
           <option value={4}>Price ▾</option>
           {([1, 2, 3] as const).map((v) => (
-            <option key={v} value={v}>Up to {PRICE_LABELS[v]}</option>
+            <option key={v} value={v}>{priceRangeText(v)}{v > 1 && " or less"}</option>
           ))}
         </select>
       </div>

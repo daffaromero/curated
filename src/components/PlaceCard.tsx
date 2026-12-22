@@ -1,20 +1,11 @@
 import { Wifi, WifiOff, Plug, Star, MapPin, Moon, VolumeX, Volume1, Volume2 } from "lucide-react";
 import { Link } from "react-router";
 import type { Place } from "../types/place";
-import {
-  cn,
-  wifiSpeedLabel,
-  wifiSpeedColor,
-  noiseLevelColor,
-  plugsColor,
-  cityLabel,
-} from "@/lib/utils";
+import { cn, cityLabel, priceRangeText, toneColor, valueLabel, wifiLabel } from "@/lib/utils";
 
 interface PlaceCardProps {
   place: Place;
 }
-
-const PRICE_LABELS = ["", "< Rp 50K", "Rp 50–100K", "Rp 100–200K", "> Rp 200K"];
 
 export function PlaceCard({ place }: PlaceCardProps) {
   const { wfc } = place;
@@ -23,19 +14,18 @@ export function PlaceCard({ place }: PlaceCardProps) {
   type StatCol = { color: string; icon?: React.ReactNode; label: string };
   const cols: StatCol[] = [];
 
+  const noWifi = wfc.wifi.available === false;
   cols.push({
-    color: wifiSpeedColor(wfc.wifi.available ? wfc.wifi.speed : undefined),
-    icon: wfc.wifi.available ? <Wifi className="w-3 h-3" /> : <WifiOff className="w-3 h-3" />,
-    label: wfc.wifi.available ? wifiSpeedLabel(wfc.wifi.speed) : "No WiFi",
+    color: toneColor(noWifi ? "none" : wfc.wifi.speed),
+    icon: noWifi ? <WifiOff className="w-3 h-3" /> : <Wifi className="w-3 h-3" />,
+    label: wifiLabel(wfc.wifi),
   });
 
-  if (wfc.plugs !== "none") {
-    cols.push({
-      color: plugsColor(wfc.plugs),
-      icon: <Plug className="w-3 h-3" />,
-      label: "Plugs",
-    });
-  }
+  cols.push({
+    color: toneColor(wfc.plugs),
+    icon: <Plug className="w-3 h-3" />,
+    label: valueLabel(wfc.plugs),
+  });
 
   if (wfc.prayerRoom) {
     cols.push({ color: "var(--color-wfc-teal)", icon: <Moon className="w-3 h-3" />, label: "Musalla" });
@@ -43,14 +33,14 @@ export function PlaceCard({ place }: PlaceCardProps) {
 
   const noiseIcon = wfc.noiseLevel === "quiet"
     ? <VolumeX className="w-3 h-3" />
-    : wfc.noiseLevel === "moderate"
-    ? <Volume1 className="w-3 h-3" />
-    : <Volume2 className="w-3 h-3" />;
+    : wfc.noiseLevel === "loud"
+    ? <Volume2 className="w-3 h-3" />
+    : <Volume1 className="w-3 h-3" />;
 
   cols.push({
-    color: noiseLevelColor(wfc.noiseLevel),
+    color: toneColor(wfc.noiseLevel),
     icon: noiseIcon,
-    label: wfc.noiseLevel.charAt(0).toUpperCase() + wfc.noiseLevel.slice(1),
+    label: valueLabel(wfc.noiseLevel),
   });
 
   return (
@@ -80,10 +70,21 @@ export function PlaceCard({ place }: PlaceCardProps) {
           )}>
             {cityLabel(place.city)}
           </span>
-          {/* Price — bottom-right of photo */}
-          <span className="absolute bottom-0 right-0 px-2.5 py-1.5 text-white text-xs font-semibold bg-[var(--color-wfc-amber)]">
-            {PRICE_LABELS[wfc.menu.priceRange]}
-          </span>
+          {place.verdict && (
+            <span
+              className="absolute top-0 right-0 px-2.5 py-1.5 text-white text-xs font-semibold"
+              style={{ backgroundColor: toneColor(place.verdict.label) }}
+            >
+              {place.verdict.label === "unknown"
+                ? "Not enough evidence"
+                : `${place.verdict.score}/100 · ${Math.round(place.verdict.coverage * 100)}% coverage`}
+            </span>
+          )}
+          {wfc.menu.priceRange && (
+            <span className="absolute bottom-0 right-0 px-2.5 py-1.5 text-white text-xs font-semibold bg-[var(--color-wfc-amber)]">
+              {priceRangeText(wfc.menu.priceRange)}
+            </span>
+          )}
         </div>
 
         {/* ── Body ── */}

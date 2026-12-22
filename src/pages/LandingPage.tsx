@@ -1,11 +1,12 @@
 import { Link } from "react-router";
 import { ArrowRight, MapPin, Wifi, Plug, Volume2 } from "lucide-react";
+import { usePlaces } from "@/hooks/usePlaces";
+import { DEFAULT_FILTERS } from "@/lib/utils";
 
 const CITIES = [
   {
     id: "jakarta",
     name: "Jakarta",
-    count: 6,
     href: "/browse?city=jakarta",
     bg: "bg-[var(--color-wfc-blue)]",
     hoverBg: "hover:bg-[var(--color-wfc-blue)]",
@@ -13,7 +14,6 @@ const CITIES = [
   {
     id: "yogyakarta",
     name: "Yogyakarta",
-    count: 4,
     href: "/browse?city=yogyakarta",
     bg: "bg-[var(--color-wfc-green)]",
     hoverBg: "hover:bg-[var(--color-wfc-green)]",
@@ -28,6 +28,8 @@ const FEATURES = [
 ];
 
 export function LandingPage() {
+  const { places, loading, error } = usePlaces(DEFAULT_FILTERS);
+
   return (
     <div className="min-h-svh flex flex-col bg-foreground text-background overflow-hidden">
       {/* Top bar */}
@@ -36,10 +38,10 @@ export function LandingPage() {
           Curated<span className="inline-block w-2.5 h-2.5 bg-[var(--color-wfc-green)] flex-shrink-0" />
         </span>
         <Link
-          to="/browse"
+          to="/try"
           className="flex items-center gap-1.5 text-sm font-semibold text-background/80 hover:text-background transition-colors"
         >
-          Browse all
+          Try the scorer
           <ArrowRight className="w-3.5 h-3.5" />
         </Link>
       </header>
@@ -58,7 +60,7 @@ export function LandingPage() {
         </div>
 
         <p className="text-background/50 text-base sm:text-lg max-w-sm leading-relaxed">
-          Every cafe vetted for what actually matters when you're working.
+          Scored from what reviewers say about WiFi, plugs and noise. When nobody says, we say so.
         </p>
 
         {/* Feature pills */}
@@ -86,7 +88,7 @@ export function LandingPage() {
             <div className="flex items-center justify-between">
               <span className="flex items-center gap-1 text-white/60 text-xs font-semibold uppercase tracking-wider">
                 <MapPin className="w-3 h-3" />
-                {city.count} cafes
+                {loading || error ? "Browse" : `${places.filter((p) => p.city === city.id).length} cafes`}
               </span>
               <ArrowRight className="w-4 h-4 text-white opacity-0 -translate-x-2 group-hover:opacity-100 group-hover:translate-x-0 transition-all duration-150" />
             </div>

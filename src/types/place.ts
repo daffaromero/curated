@@ -1,3 +1,5 @@
+import type { WfcVerdict } from "../../scripts/lib/wfc-score";
+
 export type City = "jakarta" | "yogyakarta";
 export type NoiseLevel = "quiet" | "moderate" | "loud";
 export type PlugAvailability = "none" | "limited" | "ample";
@@ -5,29 +7,30 @@ export type WifiSpeed = "slow" | "moderate" | "fast";
 export type ParkingType = "none" | "paid" | "free";
 export type SeatingType = "solo" | "communal" | "sofa" | "bar" | "outdoor";
 
+/** null means nobody has told us, which the UI shows as "Unknown". */
 export interface WfcFeatures {
   seating: {
     types: SeatingType[];
-    capacity: "small" | "medium" | "large";
-    /** Maximum hours you can stay; undefined = no limit */
+    capacity: "small" | "medium" | "large" | null;
+    /** Maximum hours you can stay; undefined = none known */
     timeLimitHours?: number;
   };
   wifi: {
-    available: boolean;
+    available: boolean | null;
     speed?: WifiSpeed;
-    requiresPassword: boolean;
+    requiresPassword: boolean | null;
   };
-  plugs: PlugAvailability;
-  prayerRoom: boolean;
-  noiseLevel: NoiseLevel;
-  parking: ParkingType;
+  plugs: PlugAvailability | null;
+  prayerRoom: boolean | null;
+  noiseLevel: NoiseLevel | null;
+  parking: ParkingType | null;
   menu: {
-    coffeeSpecialty: boolean;
-    nonCoffee: boolean;
-    food: boolean;
+    coffeeSpecialty: boolean | null;
+    nonCoffee: boolean | null;
+    food: boolean | null;
     highlights?: string[];
     /** 1 = budget (< 30k IDR), 2 = mid (30–60k), 3 = upper (60–100k), 4 = premium (> 100k) */
-    priceRange: 1 | 2 | 3 | 4;
+    priceRange: 1 | 2 | 3 | 4 | null;
   };
 }
 
@@ -49,10 +52,12 @@ export interface Place {
   instagram?: string;
   wfc: WfcFeatures;
   tags: string[];
-  /** ISO date when WFC info was last verified */
+  /** ISO date when WFC info was last verified, "" if never */
   lastVerified: string;
   /** Raw note from the curator's Google Maps list */
   curatorNote?: string;
+  /** How the score was reached; only for places scored from reviews */
+  verdict?: WfcVerdict;
 }
 
 export interface PlaceFilters {

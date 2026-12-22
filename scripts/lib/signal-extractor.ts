@@ -14,44 +14,21 @@
  */
 
 import type { RawReview, ReviewSignals, WfcSignal, Sentiment } from "../../src/types/review";
-import { ALL_RULES } from "./keywords";
+import { countApiCall, sleep } from "./api-calls";
+import { matchRules } from "./keywords";
 
 // ─── Keyword pass ─────────────────────────────────────────────────────────────
 
-function extractSnippet(text: string, match: RegExpMatchArray, window = 60): string {
-  const start = Math.max(0, (match.index ?? 0) - 20);
-  const end = Math.min(text.length, start + window);
-  return text.slice(start, end).trim();
-}
-
 function keywordExtract(review: RawReview): WfcSignal[] {
-  const lower = review.text.toLowerCase();
-  const signals: WfcSignal[] = [];
-
-  for (const rule of ALL_RULES) {
-    const match = lower.match(rule.pattern);
-    if (!match) continue;
-    if (rule.negate && rule.negate.test(lower)) continue;
-
+  return matchRules(review.text).map((m) => {
     // Boost confidence when rating aligns with sentiment
-    const ratingPositive = review.rating >= 4;
-    const ratingNegative = review.rating <= 2;
     const sentimentAligned =
-      (rule.sentiment === "positive" && ratingPositive) ||
-      (rule.sentiment === "negative" && ratingNegative) ||
-      rule.sentiment === "neutral";
+      (m.sentiment === "positive" && review.rating >= 4) ||
+      (m.sentiment === "negative" && review.rating <= 2) ||
+      m.sentiment === "neutral";
 
-    signals.push({
-      dimension: rule.dimension,
-      value: rule.value,
-      sentiment: rule.sentiment,
-      confidence: sentimentAligned ? "medium" : "low",
-      evidence: extractSnippet(review.text, match),
-      source: "keyword",
-    });
-  }
-
-  return signals;
+    return { ...m, confidence: sentimentAligned ? "medium" : "low", source: "keyword" };
+  });
 }
 
 // ─── LLM pass ─────────────────────────────────────────────────────────────────
@@ -103,6 +80,7 @@ async function llmExtract(
 "${review.text}"`;
 
   try {
+    countApiCall("openai");
     const resp = await fetch("https://api.openai.com/v1/chat/completions", {
       method: "POST",
       headers: {
@@ -132,7 +110,9 @@ async function llmExtract(
 
     return {
       overallSentiment: parsed.overallSentiment,
-      signals: parsed.signals.map((s) => ({ ...s, source: "llm" as const })),
+      // The model sometimes returns JSON booleans; every rule downstream
+      // compares strings.
+      signals: parsed.signals.map((s) => ({ ...s, value: String(s.value), source: "llm" as const })),
     };
   } catch (err) {
     console.warn(`  ⚠️  LLM extraction failed for review ${review.reviewId}:`, err);
@@ -205,7 +185,7 @@ export async function batchExtractSignals(
 
     // Polite delay between LLM batches
     if (openaiKey && i + concurrency < reviews.length) {
-      await Bun.sleep(200);
+      await sleep(200);
     }
   }
 

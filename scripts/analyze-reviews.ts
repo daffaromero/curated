@@ -9,9 +9,9 @@
  *
  * Flags:
  *   --place <id>          Analyze a single place ID (default: all)
- *   --dry-run             Print analysis, don't write back to places.ts
+ *   --dry-run             Print analysis, don't suggest applying anything
  *   --no-llm              Skip the LLM pass (keyword-only, free)
- *   --confidence <0–1>    Min confidence to apply a suggested update (default: 0.6)
+ *   --confidence <0–1>    Min confidence to apply a suggested update (default 0.6)
  *   --output <path>       Write full analysis JSON to a file (for inspection)
  *
  * What it does:
@@ -19,13 +19,16 @@
  *   2. Extract WFC signals per review (keyword + optional LLM pass)
  *   3. Aggregate signals with confidence weighting
  *   4. Compute trend windows and popularity metrics
- *   5. Suggest updates to wfc fields in places.ts
+ *   5. Suggest updates to the WFC fields
  *   6. Print a ranked "trending" list
  */
 
 import { writeFileSync } from "fs";
-import { join } from "path";
-import { places } from "../src/data/places";
+import { resolve } from "path";
+import { parseArgs } from "util";
+import { db } from "../server/db/client";
+import { places as placesTable } from "../server/db/schema";
+import { placeDetails, toRawReviews } from "./lib/places-api";
 import { batchExtractSignals } from "./lib/signal-extractor";
 import { aggregateSignals, scoresToWfcUpdates } from "./lib/aggregator";
 import { analyzeTrends, computePopularity, trendingScore } from "./lib/trend-analyzer";
@@ -36,13 +39,20 @@ import type { RawReview, PlaceAnalysis } from "../src/types/review";
 const GOOGLE_KEY = process.env.GOOGLE_PLACES_API_KEY;
 const OPENAI_KEY = process.env.OPENAI_API_KEY;
 
-const args = process.argv.slice(2);
-const placeFilter = args[args.indexOf("--place") + 1] as string | undefined;
-const isDryRun = args.includes("--dry-run");
-const noLlm = args.includes("--no-llm");
-const confidenceArg = args[args.indexOf("--confidence") + 1];
-const minConfidence = confidenceArg ? parseFloat(confidenceArg) : 0.6;
-const outputPath = args[args.indexOf("--output") + 1] as string | undefined;
+const { values: args } = parseArgs({
+  options: {
+    place: { type: "string" },
+    "dry-run": { type: "boolean", default: false },
+    "no-llm": { type: "boolean", default: false },
+    confidence: { type: "string", default: "0.6" },
+    output: { type: "string" },
+  },
+});
+const placeFilter = args.place;
+const isDryRun = args["dry-run"];
+const noLlm = args["no-llm"];
+const minConfidence = Number(args.confidence);
+const outputPath = args.output;
 
 if (!GOOGLE_KEY) {
   console.error("❌  GOOGLE_PLACES_API_KEY is required.");
@@ -55,53 +65,15 @@ if (!OPENAI_KEY && !noLlm) {
 
 const effectiveOpenaiKey = noLlm ? undefined : OPENAI_KEY;
 
-// ─── Google Places review fetcher ─────────────────────────────────────────────
-
-async function fetchReviews(googlePlaceId: string): Promise<RawReview[]> {
-  const fields = "reviews";
-  const url = `https://places.googleapis.com/v1/places/${googlePlaceId}`;
-
-  const resp = await fetch(url, {
-    headers: {
-      "X-Goog-Api-Key": GOOGLE_KEY!,
-      "X-Goog-FieldMask": fields,
-      "Content-Type": "application/json",
-    },
-  });
-
-  if (!resp.ok) {
-    const body = await resp.text();
-    throw new Error(`Google Places API ${resp.status}: ${body}`);
-  }
-
-  const data = await resp.json() as {
-    reviews?: Array<{
-      name: string;
-      rating: number;
-      text?: { text: string; languageCode?: string };
-      publishTime?: string;
-      authorAttribution?: { displayName: string };
-    }>;
-  };
-
-  return (data.reviews ?? []).map((r, i) => ({
-    reviewId: r.name ?? `${googlePlaceId}-${i}`,
-    authorName: r.authorAttribution?.displayName ?? "Anonymous",
-    rating: Math.min(5, Math.max(1, Math.round(r.rating))) as 1 | 2 | 3 | 4 | 5,
-    publishedAt: r.publishTime ?? new Date().toISOString(),
-    text: r.text?.text ?? "",
-    lang: r.text?.languageCode,
-  }));
-}
-
 // ─── Main ─────────────────────────────────────────────────────────────────────
 
+const places = db.select().from(placesTable).all();
 const targetPlaces = placeFilter
-  ? places.filter((p) => p.id === placeFilter || p.googlePlaceId === placeFilter)
-  : places.filter((p) => p.googlePlaceId); // only places with a known Google ID
+  ? places.filter((p) => p.googlePlaceId && [p.id, p.googlePlaceId].includes(placeFilter))
+  : places.filter((p) => p.googlePlaceId); // reviews can only be fetched by Google id
 
 if (targetPlaces.length === 0) {
-  console.error("❌  No places with googlePlaceId found. Run seed first.");
+  console.error("❌  No matching places with a Google place id. Rows added by `discover` have one.");
   process.exit(1);
 }
 
@@ -115,9 +87,9 @@ for (const place of targetPlaces) {
   console.log(`\n📍  ${place.name} (${place.googlePlaceId})`);
 
   // 1. Fetch reviews
-  let rawReviews: RawReview[] = [];
+  let rawReviews: RawReview[];
   try {
-    rawReviews = await fetchReviews(place.googlePlaceId!);
+    rawReviews = toRawReviews(await placeDetails(GOOGLE_KEY, place.googlePlaceId!));
     console.log(`   ${rawReviews.length} reviews fetched`);
   } catch (err) {
     console.warn(`   ⚠️  Failed to fetch reviews: ${err}`);
@@ -213,7 +185,7 @@ for (const [i, r] of ranked.entries()) {
 // ─── Optional JSON output ─────────────────────────────────────────────────────
 
 if (outputPath) {
-  const dest = join(process.cwd(), outputPath);
+  const dest = resolve(outputPath);
   writeFileSync(dest, JSON.stringify(allAnalyses, null, 2), "utf-8");
   console.log(`\n💾  Full analysis written to ${dest}`);
 }
@@ -221,10 +193,7 @@ if (outputPath) {
 if (isDryRun) {
   console.log("\n🏃  Dry run — no changes written.");
 } else if (allAnalyses.some((a) => Object.keys(a.suggestedUpdates).length > 0)) {
-  console.log(`
-📝  To apply suggested updates, re-run with --apply (not yet implemented).
-    Review the suggestions above and update src/data/places.ts manually,
-    or integrate this output into your enrichment workflow.`);
+  console.log("\n📝  Suggestions are not applied automatically. Edit rows with `bun run db:studio`.");
 }
 
 console.log("\n✅  Done.\n");

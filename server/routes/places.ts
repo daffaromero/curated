@@ -1,8 +1,9 @@
 import { Hono } from "hono";
-import { and, eq, like, lte } from "drizzle-orm";
+import { and, eq, inArray, like, lte, or } from "drizzle-orm";
 import { db } from "../db/client";
 import { places as placesTable } from "../db/schema";
 import type { PlaceRow } from "../db/schema";
+import type { WfcVerdict } from "../../scripts/lib/wfc-score";
 import type {
   Place,
   City,
@@ -36,7 +37,7 @@ function rowToPlace(row: PlaceRow): Place {
     wfc: {
       seating: {
         types: JSON.parse(row.wfcSeatingTypes) as SeatingType[],
-        capacity: row.wfcSeatingCapacity as "small" | "medium" | "large",
+        capacity: row.wfcSeatingCapacity as "small" | "medium" | "large" | null,
         timeLimitHours: row.wfcTimeLimitHours ?? undefined,
       },
       wifi: {
@@ -44,20 +45,21 @@ function rowToPlace(row: PlaceRow): Place {
         speed: (row.wfcWifiSpeed as WifiSpeed) ?? undefined,
         requiresPassword: row.wfcWifiPassword,
       },
-      plugs: row.wfcPlugs as PlugAvailability,
+      plugs: row.wfcPlugs as PlugAvailability | null,
       prayerRoom: row.wfcPrayerRoom,
-      noiseLevel: row.wfcNoiseLevel as NoiseLevel,
-      parking: row.wfcParking as ParkingType,
+      noiseLevel: row.wfcNoiseLevel as NoiseLevel | null,
+      parking: row.wfcParking as ParkingType | null,
       menu: {
         coffeeSpecialty: row.wfcCoffeeSpecialty,
         nonCoffee: row.wfcNonCoffee,
         food: row.wfcFood,
         highlights: JSON.parse(row.wfcMenuHighlights) as string[],
-        priceRange: row.wfcPriceRange as 1 | 2 | 3 | 4,
+        priceRange: row.wfcPriceRange as 1 | 2 | 3 | 4 | null,
       },
     },
     tags: JSON.parse(row.tags) as string[],
     lastVerified: row.lastVerified,
+    verdict: row.verdict ? (JSON.parse(row.verdict) as WfcVerdict) : undefined,
   };
 }
 
@@ -86,13 +88,13 @@ placesRouter.get("/", async (c) => {
   }
   if (parking === "true") {
     // any parking type other than "none"
-    conditions.push(eq(placesTable.wfcParking, "free"));
+    conditions.push(inArray(placesTable.wfcParking, ["free", "paid"]));
   }
   if (max_price) {
     conditions.push(lte(placesTable.wfcPriceRange, parseInt(max_price, 10)));
   }
   if (q) {
-    conditions.push(like(placesTable.name, `%${q}%`));
+    conditions.push(or(like(placesTable.name, `%${q}%`), like(placesTable.area, `%${q}%`)));
   }
 
   const rows = await db
