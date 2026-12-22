@@ -44,7 +44,7 @@ export function Header() {
         <nav className="flex items-center gap-1 text-sm">
           <Link to="/browse" className="px-3 py-1.5 font-medium text-background/75 hover:text-background hover:bg-background/10 transition-colors">Browse</Link>
           <a
-            href="https://github.com/daffaromero/wfc"
+            href="https://github.com/daffaromero/curated"
             target="_blank"
             rel="noopener noreferrer"
             className="px-3 py-1.5 font-medium text-background/75 hover:text-background hover:bg-background/10 transition-colors"

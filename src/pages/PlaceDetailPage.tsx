@@ -350,7 +350,7 @@ export function PlaceDetailPage() {
           })}
         </span>
         . Spotted something wrong?{" "}
-        <a href="https://github.com/daffaromero/wfc" target="_blank" rel="noopener noreferrer" className="text-[var(--color-wfc-amber)] hover:underline">
+        <a href="https://github.com/daffaromero/curated" target="_blank" rel="noopener noreferrer" className="text-[var(--color-wfc-amber)] hover:underline">
           Suggest an edit
         </a>
         .
