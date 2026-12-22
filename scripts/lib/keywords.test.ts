@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { matchRules } from "./keywords";
+import { matchRules, normalizeText } from "./keywords";
 
 const signals = (text: string) =>
   matchRules(text).map((m) => `${m.dimension}=${m.value}`).sort();
@@ -59,4 +59,11 @@ test.each(CASES)("%s", (text, expected) => {
 
 test("a signal repeated within one review is reported once", () => {
   expect(signals("wifi cepat, internet lancar, fast wifi")).toEqual(["wifi_speed=fast"]);
+});
+
+test("spans cover the words that mattered, negation included", () => {
+  const text = "Kopinya enak,  tapi tidak ada mushola. Wifi isn’t stable, musholanya ga ada";
+  const words = matchRules(text).map((m) => normalizeText(text).slice(...m.span));
+  expect(words).toEqual(["tidak ada mushola", "Wifi isn't stable"]);
+  expect(matchRules("musholanya ga ada")[0].span).toEqual([0, 17]);
 });

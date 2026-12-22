@@ -2,26 +2,27 @@
 
 Finds cafes you can work from in Jakarta and Yogyakarta by reading their reviews, in Indonesian and English, and scoring them on WiFi, power outlets, noise and more. When the reviews don't say enough, it answers "unknown" instead of guessing.
 
-**[Live demo](https://daffaromero.github.io/curated/)** · **[Paste a review and watch it score](https://daffaromero.github.io/curated/try)**
+**[Try it live](https://daffaromero.github.io/curated/)**: add a review and watch the score change.
 
-![Cafes with a score and how much evidence is behind it](docs/browse.png)
+![Three reviews with the deciding words highlighted, next to a score of 53 and the evidence behind it](docs/scorer.png)
 
-The demo uses fictional cafes and made-up reviews. The scoring code is the same code the real pipeline runs.
+The demo uses made-up reviews and fictional cafes. The scoring code is the same code the real pipeline runs, in your browser.
 
 ## How a score is made
 
 Take three reviews:
 
-- "Wifinya kenceng, tapi colokannya cuma sedikit dan rame"
-- "Fast wifi but few outlets, and it gets noisy"
-- "Tidak ada mushola"
+- "Wifinya kenceng, tapi colokannya cuma sedikit dan rame kalau sore."
+- "Fast wifi but few outlets, and it gets noisy after work."
+- "Tempatnya luas. Sayangnya tidak ada mushola."
 
 | Dimension | Heard | Points |
 |---|---|---:|
 | WiFi speed | fast ("kenceng", "fast wifi") | 20 / 20 |
 | Power outlets | limited ("cuma sedikit", "few outlets") | 10 / 20 |
 | Noise | loud ("rame", "noisy") | 2 / 20 |
-| Seating, food, parking, time limit, WiFi present | nobody said | left out |
+| Seating | one review ("luas"), needs two | left out |
+| Food, parking, time limit | nobody said | left out |
 
 The score is 32 of 60 possible points, so **53/100 at 60% coverage**. Coverage is the share of the 100-point rubric that has evidence.
 
@@ -40,6 +41,14 @@ bun run dev       # http://localhost:5173
 ```
 
 `bun test` runs the tests, including the full discovery script against a fake Google API.
+
+## Measuring it
+
+Tests show the rules do what I meant. They don't show how often the rules are right about reviews I didn't write. For that:
+
+1. Open `/label` and record what a person hears in each review. The page never shows the extractor's answer, so it can't influence yours.
+2. Download the file to `eval/labels.json`.
+3. Run `bun run eval` for precision and recall per dimension, or `bun run eval --errors` to see each mistake.
 
 ## Discovering real cafes
 
@@ -72,6 +81,7 @@ Other commands: `bun run analyze` reports what reviews say about saved cafes, an
 | `scripts/lib/aggregator.ts` | Combines signals from several reviews |
 | `scripts/lib/wfc-score.ts` | Rubric, coverage and labels |
 | `scripts/lib/place-dedup.ts` | Recognises the same cafe across sources |
+| `scripts/lib/evaluate.ts` | Compares extraction with hand-written labels |
 | `scripts/discover-cafes.ts` | The discovery pipeline |
 | `server/` | Hono API on Bun, SQLite through Drizzle |
 | `src/` | React 19, Vite, Tailwind CSS v4 |
