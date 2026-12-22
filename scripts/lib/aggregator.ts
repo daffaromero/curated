@@ -70,13 +70,13 @@ export function aggregateSignals(allReviewSignals: ReviewSignals[]): DimensionSc
   // Group all signals by dimension
   const dimensionMap = new Map<
     WfcSignal["dimension"],
-    { votes: WeightedVote[]; sentiments: Sentiment[] }
+    { votes: WeightedVote[]; sentiments: Sentiment[]; reviewIds: Set<string> }
   >();
 
   for (const rs of allReviewSignals) {
     for (const signal of rs.signals) {
       if (!dimensionMap.has(signal.dimension)) {
-        dimensionMap.set(signal.dimension, { votes: [], sentiments: [] });
+        dimensionMap.set(signal.dimension, { votes: [], sentiments: [], reviewIds: new Set() });
       }
       const entry = dimensionMap.get(signal.dimension)!;
 
@@ -96,13 +96,15 @@ export function aggregateSignals(allReviewSignals: ReviewSignals[]): DimensionSc
         evidence: signal.evidence,
       });
       entry.sentiments.push(signal.sentiment);
+      entry.reviewIds.add(rs.reviewId);
     }
   }
 
   const scores: DimensionScore[] = [];
 
-  for (const [dimension, { votes, sentiments }] of dimensionMap.entries()) {
-    const mentionCount = votes.length;
+  for (const [dimension, { votes, sentiments, reviewIds }] of dimensionMap.entries()) {
+    // Reviews, not matches: one review saying it twice is still one opinion.
+    const mentionCount = reviewIds.size;
 
     // Skip weak signals unless they're high-trust dimensions
     const minMentions = SINGLE_MENTION_DIMENSIONS.includes(dimension) ? 1 : 2;

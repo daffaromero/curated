@@ -14,6 +14,7 @@
  */
 
 import type { RawReview, ReviewSignals, WfcSignal, Sentiment } from "../../src/types/review";
+import { countApiCall, sleep } from "./api-calls";
 import { matchRules } from "./keywords";
 
 // ─── Keyword pass ─────────────────────────────────────────────────────────────
@@ -79,6 +80,7 @@ async function llmExtract(
 "${review.text}"`;
 
   try {
+    countApiCall("openai");
     const resp = await fetch("https://api.openai.com/v1/chat/completions", {
       method: "POST",
       headers: {
@@ -108,7 +110,9 @@ async function llmExtract(
 
     return {
       overallSentiment: parsed.overallSentiment,
-      signals: parsed.signals.map((s) => ({ ...s, source: "llm" as const })),
+      // The model sometimes returns JSON booleans; every rule downstream
+      // compares strings.
+      signals: parsed.signals.map((s) => ({ ...s, value: String(s.value), source: "llm" as const })),
     };
   } catch (err) {
     console.warn(`  ⚠️  LLM extraction failed for review ${review.reviewId}:`, err);
@@ -181,7 +185,7 @@ export async function batchExtractSignals(
 
     // Polite delay between LLM batches
     if (openaiKey && i + concurrency < reviews.length) {
-      await Bun.sleep(200);
+      await sleep(200);
     }
   }
 

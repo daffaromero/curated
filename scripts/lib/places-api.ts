@@ -7,25 +7,14 @@
  * around a cafe).
  *
  * All calls go through `request()`, which retries on 429 / 5xx with
- * exponential backoff and counts calls so scripts can report API spend.
+ * exponential backoff and counts every attempt so scripts can report API spend.
  */
 
 import type { RawReview } from "../../src/types/review";
+import { countApiCall, sleep } from "./api-calls";
 import { haversineMeters } from "./geo";
 
 const BASE = "https://places.googleapis.com/v1";
-
-// ─── Call accounting ──────────────────────────────────────────────────────────
-
-const callCounts: Record<string, number> = {};
-
-export function apiCallCounts(): Record<string, number> {
-  return { ...callCounts };
-}
-
-export function totalApiCalls(): number {
-  return Object.values(callCounts).reduce((a, b) => a + b, 0);
-}
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -190,13 +179,13 @@ interface RequestOptions {
 
 async function request<T>(path: string, opts: RequestOptions): Promise<T> {
   const { apiKey, fieldMask, body, label, maxRetries = 3 } = opts;
-  callCounts[label] = (callCounts[label] ?? 0) + 1;
 
   let lastError: PlacesApiError | undefined;
 
   for (let attempt = 0; attempt <= maxRetries; attempt++) {
-    if (attempt > 0) await Bun.sleep(500 * 2 ** (attempt - 1));
+    if (attempt > 0) await sleep(500 * 2 ** (attempt - 1));
 
+    countApiCall(label);
     const resp = await fetch(`${BASE}${path}`, {
       method: body ? "POST" : "GET",
       headers: {
@@ -283,7 +272,7 @@ export async function textSearchAll(opts: TextSearchOptions): Promise<PlaceSumma
     pageToken = data.nextPageToken;
     if (!pageToken) break;
 
-    await Bun.sleep(400);
+    await sleep(400);
   }
 
   return results;

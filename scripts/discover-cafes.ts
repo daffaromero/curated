@@ -49,15 +49,14 @@ import { aggregateSignals } from "./lib/aggregator";
 import { computePopularity, trendingScore } from "./lib/trend-analyzer";
 import { findExistingPlace } from "./lib/place-dedup";
 import { scoreWfc, verdictToColumns } from "./lib/wfc-score";
+import { apiCallCounts, totalApiCalls } from "./lib/api-calls";
 import {
-  apiCallCounts,
   findNearestPrayerSpace,
   mapPriceLevel,
   photoUrl,
   placeDetails,
   textSearchAll,
   toRawReviews,
-  totalApiCalls,
 } from "./lib/places-api";
 import type { PlaceDetails, PlaceSummary } from "./lib/places-api";
 import type { WfcVerdict } from "./lib/wfc-score";
@@ -259,6 +258,7 @@ if (discovered.size === 0 && searchFailures.length > 0) {
   console.error(`    ${searchFailures[0]}`);
   console.error(`\n    Check GOOGLE_PLACES_API_KEY, and that the Places API (New) is`);
   console.error(`    enabled for the project with billing active.\n`);
+  console.error(`    API calls: ${totalApiCalls()} ${JSON.stringify(apiCallCounts())}\n`);
   process.exit(1);
 }
 
