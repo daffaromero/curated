@@ -1,3 +1,4 @@
+import { Database } from "bun:sqlite";
 import { expect, test } from "bun:test";
 import { mkdtempSync, readFileSync } from "fs";
 import { tmpdir } from "os";
@@ -46,4 +47,14 @@ test("the count includes OpenAI, and boolean LLM values are understood", async (
   expect(sent.openai).toBeGreaterThan(0);
   expect(report.apiCalls).toEqual(sent);
   expect(report.candidates[0].prayerRoom.status).toBe("onsite");
+});
+
+test("a cafe listed twice is inserted once, thin evidence is not inserted, and no API key is stored", async () => {
+  const { db, report } = await discover(["--no-llm"]);
+  const rows = new Database(db, { readonly: true }).query("SELECT * FROM places").all() as Array<{ name: string }>;
+  expect(rows).toHaveLength(1);
+  expect(rows[0].name).toStartWith("Zebra");
+  expect(report.rejected.duplicateInRun).toBe(1);
+  expect(report.candidates.find((c: { name: string }) => c.name === "Thin Evidence").verdict).toBe("unknown");
+  expect(JSON.stringify(rows)).not.toContain("test-key");
 });

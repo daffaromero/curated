@@ -19,8 +19,6 @@
     "discover": "bun run scripts/discover-cafes.ts",
     "discover:dry": "bun run scripts/discover-cafes.ts --dry-run",
     "discover:cheap": "bun run scripts/discover-cafes.ts --dry-run --no-llm --pages 1 --limit 10",
-    "seed": "bun run scripts/seed-places.ts",
-    "seed:dry": "bun run scripts/seed-places.ts --dry-run",
     "analyze": "bun run scripts/analyze-reviews.ts",
     "analyze:dry": "bun run scripts/analyze-reviews.ts --dry-run",
     "analyze:keywords": "bun run scripts/analyze-reviews.ts --no-llm --dry-run"

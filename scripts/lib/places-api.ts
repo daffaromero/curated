@@ -415,10 +415,6 @@ export async function findNearestPrayerSpace(
 
 // ─── Misc mappers ─────────────────────────────────────────────────────────────
 
-export function photoUrl(apiKey: string, photoName: string, maxWidth = 800): string {
-  return `${BASE}/${photoName}/media?maxWidthPx=${maxWidth}&key=${apiKey}`;
-}
-
 export function mapPriceLevel(level?: string): 1 | 2 | 3 | 4 {
   const map: Record<string, 1 | 2 | 3 | 4> = {
     PRICE_LEVEL_FREE: 1,
