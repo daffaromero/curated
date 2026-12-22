@@ -1,19 +1,16 @@
 /**
  * scripts/lib/keywords.ts
  *
- * Bilingual (Indonesian + English) keyword patterns for extracting WFC signals
- * from cafe reviews. Each rule maps a regex + context to a WfcSignal dimension
- * and an inferred value.
+ * Bilingual (Indonesian + English) keyword rules for extracting WFC signals
+ * from cafe reviews. Each rule maps a regex to a WfcSignal dimension and value.
  *
- * Indonesian notes:
- *  - "wifi / wi-fi / inet / internet" → connectivity
- *  - "colokan / stop kontak / colok / charger" → plugs
- *  - "rame / ramai / berisik / ribut" → loud
- *  - "sepi / tenang / kondusif / nyaman buat kerja" → quiet
- *  - "mushola / musola / sholat / salat / sajadah" → prayer room
- *  - "parkir / lahan parkir" → parking
- *  - "makan / makanan / menu / food" → food
- *  - "mahal / murah / worth / harga" → price signals
+ * Rules run against one lowercased clause at a time (see matchRules), so
+ * "wifi kenceng, tidak ada colokan" cannot leak a negation across the comma.
+ *
+ * Negation: "tidak ada mushola" and "no prayer room" contain the same keywords
+ * as their positive forms. When a match is negated, the rule reports
+ * `whenNegated` instead, or nothing if it has none. Rules whose pattern already
+ * spells out the negation ("no wifi") set `ownNegation` to opt out.
  */
 
 import type { WfcSignal, Sentiment } from "../../src/types/review";
@@ -22,242 +19,199 @@ export interface KeywordRule {
   dimension: WfcSignal["dimension"];
   value: string;
   sentiment: Sentiment;
-  /** Applied to lowercased review text */
+  /** Applied to one lowercased clause */
   pattern: RegExp;
-  /** Additional pattern that must NOT match (negation) */
-  negate?: RegExp;
+  /** What a negated match means. Omit to drop negated matches. */
+  whenNegated?: { value: string; sentiment: Sentiment };
+  /** The pattern itself describes an absence, so skip the negation check. */
+  ownNegation?: boolean;
+  /** Tested on the whole review: if it matches, the rule is ignored. */
+  unless?: RegExp;
 }
 
-// ─── WiFi ─────────────────────────────────────────────────────────────────────
+export interface RuleMatch {
+  dimension: WfcSignal["dimension"];
+  value: string;
+  sentiment: Sentiment;
+  evidence: string;
+}
+
+// ─── Shared vocabulary ────────────────────────────────────────────────────────
+
+// Indonesian nouns take the suffix "-nya" ("wifinya", "colokannya").
+const WIFI = String.raw`(?:wi-?fi|wi fi|internet|inet|jaringan|koneksi|connection)(?:nya)?`;
+const PLUG = String.raw`(?:colokan|stop.?kontak|colok|(?:power |wall |electrical )?(?:outlet|socket|plug)s?|power (?:point|strip)s?|charging (?:point|spot|station)s?)(?:nya)?`;
+const PRAYER = String.raw`(?:mush?oll?a|mushalla|mushola|musala|surau|prayer.?(?:room|space|area)|tempat (?:ibadah|sh?olat|salat))(?:nya)?`;
+const PARKING = String.raw`(?:parkir(?:an)?|lahan parkir)(?:nya)?`;
+const FOOD = String.raw`(?:makanan|food|meals?)(?:nya)?`;
+const NONE = String.raw`(?:tidak ada|tdk ada|ga ada|gak ada|nggak ada|enggak ada|ngga ada|tak ada|belum ada|tidak punya|ga punya|gak punya|tanpa|no|without|zero)`;
+
+/** Up to three filler words between a noun and its adjective. */
+const GAP = String.raw`(?:\s+\S+){0,3}?\s+`;
+/** Stops "wifi and good coffee" from reading as good wifi. */
+const NOT_OTHER_NOUN = String.raw`(?!\s+(?:coffee|kopi|food|place|vibe|vibes|atmosphere|ambience|ambiance|service|music|view|drinks?))`;
+
+const re = (source: string) => new RegExp(String.raw`\b(?:${source})\b`, "i");
+
+// ─── Rules ────────────────────────────────────────────────────────────────────
+
+const WIFI_FAST = "kenceng|kencang|cepet|cepat|ngebut|lancar|stabil|fast|speedy|quick|good|great|excellent|stable|reliable|strong";
+const WIFI_SLOW = "lemot|lelet|lambat|lola|putus.putus|mati|slow|bad|poor|terrible|weak|unstable|unreliable|spotty|patchy";
+const WIFI_OK = "lumayan|cukup|ok|oke|okay|biasa|average|decent|moderate";
 
 const WIFI_RULES: KeywordRule[] = [
-  // Available + fast
   {
-    dimension: "wifi_speed",
-    value: "fast",
-    sentiment: "positive",
-    pattern: /\b(wifi|wi-fi|internet|inet|jaringan)\b.{0,30}(kenceng|kencang|cepet|cepat|ngebut|lancar|fast|speedy|good|great|stable|stabil)\b/i,
+    dimension: "wifi_speed", value: "fast", sentiment: "positive",
+    pattern: re(`${WIFI}${GAP}(?:${WIFI_FAST})${NOT_OTHER_NOUN}|(?:${WIFI_FAST})\\s+(?:(?:and|dan|&)\\s+\\S+\\s+)?${WIFI}`),
+    whenNegated: { value: "slow", sentiment: "negative" },
   },
   {
-    dimension: "wifi_speed",
-    value: "fast",
-    sentiment: "positive",
-    pattern: /\b(kenceng|kencang|cepet|cepat|ngebut|lancar|fast|speedy|good wifi|great wifi|stable wifi)\b.{0,30}(wifi|wi-fi|internet|inet)\b/i,
-  },
-  // Slow
-  {
-    dimension: "wifi_speed",
-    value: "slow",
-    sentiment: "negative",
-    pattern: /\b(wifi|wi-fi|internet|inet)\b.{0,30}(lemot|lelet|lambat|slow|bad|poor|weak|unstable|mati|nggak ada|tidak ada|ga ada)\b/i,
+    dimension: "wifi_speed", value: "slow", sentiment: "negative",
+    pattern: re(`${WIFI}${GAP}(?:${WIFI_SLOW})${NOT_OTHER_NOUN}|(?:${WIFI_SLOW})\\s+${WIFI}`),
+    whenNegated: { value: "moderate", sentiment: "neutral" },
   },
   {
-    dimension: "wifi_speed",
-    value: "slow",
-    sentiment: "negative",
-    pattern: /\b(lemot|lelet|lambat|slow wifi|bad wifi|poor wifi|no wifi|no internet)\b.{0,30}(wifi|wi-fi|internet|inet)\b/i,
+    dimension: "wifi_speed", value: "moderate", sentiment: "neutral",
+    pattern: re(`${WIFI}${GAP}(?:${WIFI_OK})|(?:decent|average|okay|ok) ${WIFI}`),
+    whenNegated: { value: "slow", sentiment: "negative" },
   },
-  // Moderate
   {
-    dimension: "wifi_speed",
-    value: "moderate",
-    sentiment: "neutral",
-    pattern: /\b(wifi|wi-fi|internet|inet)\b.{0,30}(lumayan|cukup|ok|okay|biasa|average|decent|moderate)\b/i,
+    dimension: "wifi_available", value: "true", sentiment: "positive",
+    pattern: re(`(?:ada|tersedia|free|gratis|has|have) ${WIFI}|${WIFI} (?:gratis|tersedia|available|is available)`),
+    whenNegated: { value: "false", sentiment: "negative" },
   },
-  // Not available
   {
-    dimension: "wifi_available",
-    value: "false",
-    sentiment: "negative",
-    pattern: /\b(tidak ada|ga ada|gak ada|nggak ada|no|tidak punya)\b.{0,15}(wifi|wi-fi|internet|inet)\b/i,
+    dimension: "wifi_available", value: "false", sentiment: "negative", ownNegation: true,
+    pattern: re(`${NONE} (?:free )?${WIFI}(?! password)|${WIFI} ${NONE}|${WIFI} (?:is )?(?:not available|unavailable)`),
   },
 ];
-
-// ─── Plugs / Power outlets ────────────────────────────────────────────────────
 
 const PLUGS_RULES: KeywordRule[] = [
-  // Ample
   {
-    dimension: "plugs",
-    value: "ample",
-    sentiment: "positive",
-    pattern: /\b(banyak|plenty|lots of|ample|sufficient|cukup)\b.{0,20}(colokan|stop.?kontak|outlet|colok|charger|listrik)\b/i,
+    dimension: "plugs", value: "ample", sentiment: "positive",
+    pattern: re(
+      `(?:banyak|plenty(?: of)?|lots of|a lot of|many|ample|enough|sufficient|cukup)(?:\\s+\\S+){0,2}?\\s+${PLUG}` +
+      `|${PLUG}${GAP}(?:banyak|plenty|lots|ample|tersedia|available|everywhere|di ?mana.?mana)` +
+      `|${PLUG} (?:at|on|by|di|near) (?:every|each|setiap|tiap)`
+    ),
+    whenNegated: { value: "limited", sentiment: "negative" },
   },
   {
-    dimension: "plugs",
-    value: "ample",
-    sentiment: "positive",
-    pattern: /\b(colokan|stop.?kontak|outlet|colok)\b.{0,20}(banyak|plenty|lots|ample|tersedia)\b/i,
-  },
-  // Limited
-  {
-    dimension: "plugs",
-    value: "limited",
-    sentiment: "negative",
-    pattern: /\b(colokan|stop.?kontak|outlet|colok)\b.{0,30}(limited|dikit|sedikit|susah|kurang|rebutan|jarang|scarce|few)\b/i,
+    dimension: "plugs", value: "limited", sentiment: "negative",
+    pattern: re(
+      `${PLUG}${GAP}(?:limited|dikit|sedikit|susah|kurang|rebutan|jarang|terbatas|scarce|few|hard to find)` +
+      `|(?:susah|sulit|rebutan|cari.cari|sedikit|limited|few|hardly any|barely any|hard to find|scarce)(?:\\s+\\S+){0,2}?\\s+${PLUG}`
+    ),
+    whenNegated: { value: "ample", sentiment: "positive" },
   },
   {
-    dimension: "plugs",
-    value: "limited",
-    sentiment: "negative",
-    pattern: /\b(susah|sulit|rebutan|cari.cari)\b.{0,20}(colokan|stop.?kontak|outlet|colok)\b/i,
-  },
-  {
-    dimension: "plugs",
-    value: "limited",
-    sentiment: "negative",
-    pattern: /\bcolokan\b.{0,10}\blimited\b/i,
-  },
-  // None
-  {
-    dimension: "plugs",
-    value: "none",
-    sentiment: "negative",
-    pattern: /\b(tidak ada|ga ada|gak ada|nggak ada|no|tidak punya)\b.{0,15}(colokan|stop.?kontak|outlet|colok|listrik)\b/i,
+    dimension: "plugs", value: "none", sentiment: "negative", ownNegation: true,
+    pattern: re(`${NONE} (?:satu(?:pun)? |any |power )?${PLUG}|${PLUG} ${NONE}|(?:don't|doesn't|didn't) have (?:any )?${PLUG}`),
   },
 ];
-
-// ─── Noise level ──────────────────────────────────────────────────────────────
 
 const NOISE_RULES: KeywordRule[] = [
   {
-    dimension: "noise",
-    value: "quiet",
-    sentiment: "positive",
-    pattern: /\b(sepi|tenang|kondusif|hening|senyap|quiet|peaceful|calm|tranquil|nyaman buat (kerja|wfc|nugas))\b/i,
+    dimension: "noise", value: "quiet", sentiment: "positive",
+    pattern: re("sepi|tenang|kondusif|hening|senyap|quiet|peaceful|calm|tranquil|nyaman buat (?:kerja|wfc|nugas)"),
+    whenNegated: { value: "loud", sentiment: "negative" },
   },
   {
-    dimension: "noise",
-    value: "moderate",
-    sentiment: "neutral",
-    pattern: /\b(lumayan (ramai|sepi)|cukup (tenang|rame)|not too (loud|quiet)|moderate noise|suasana (oke|ok|nyaman))\b/i,
+    dimension: "noise", value: "moderate", sentiment: "neutral", ownNegation: true,
+    pattern: re(
+      "lumayan (?:ramai|rame|sepi)|cukup (?:tenang|rame|ramai)|moderate noise|suasana(?:nya)? (?:oke|ok|nyaman)" +
+      "|(?:not|isn't|wasn't|tidak|ga|gak|nggak|ngga) (?:too|that|terlalu|begitu) (?:loud|noisy|quiet|crowded|ramai|rame|berisik|bising)"
+    ),
   },
   {
-    dimension: "noise",
-    value: "loud",
-    sentiment: "negative",
-    pattern: /\b(rame|ramai|berisik|ribut|bising|gaduh|noisy|loud|crowded|hectic)\b/i,
-    // Don't flag "rame tapi approved" as negative for WFC — curator already filtered
-    negate: /rame.{0,20}(tapi|but|tetap|still).{0,20}(approved|oke|ok|bagus)/i,
+    dimension: "noise", value: "loud", sentiment: "negative",
+    pattern: re("rame|ramai|berisik|ribut|bising|gaduh|noisy|loud|crowded|hectic"),
+    whenNegated: { value: "quiet", sentiment: "positive" },
+    // The curator already judged "rame tapi oke" to be workable.
+    unless: /rame.{0,20}(tapi|but|tetap|still).{0,20}(approved|oke|ok|bagus)/i,
   },
   {
-    dimension: "crowdedness",
-    value: "crowded",
-    sentiment: "negative",
-    pattern: /\b(penuh|full|antri|waiting|queue|susah dapat (tempat|meja|kursi)|full house)\b/i,
+    dimension: "crowdedness", value: "crowded", sentiment: "negative",
+    pattern: re("penuh|full|antri|waiting|queue|susah dapat (?:tempat|meja|kursi)|full house"),
   },
 ];
-
-// ─── Seating ──────────────────────────────────────────────────────────────────
 
 const SEATING_RULES: KeywordRule[] = [
   {
-    dimension: "seating_capacity",
-    value: "large",
-    sentiment: "positive",
-    pattern: /\b(luas|spacious|gedung (besar|gede)|tempat (luas|besar|gede|lebar)|banyak (meja|kursi|tempat|seat)|lots of (seats|tables|space))\b/i,
+    dimension: "seating_capacity", value: "large", sentiment: "positive",
+    pattern: re("(?<!parkir(?:an|nya)? )luas|spacious|gedung (?:besar|gede)|tempat(?:nya)? (?:luas|besar|gede|lebar)|banyak (?:meja|kursi|tempat|seat)|(?:lots|plenty) of (?:seats|seating|tables|space)"),
+    whenNegated: { value: "small", sentiment: "neutral" },
   },
   {
-    dimension: "seating_capacity",
-    value: "small",
-    sentiment: "neutral",
-    pattern: /\b(kecil|sempit|cozy|intimate|few (seats|tables)|limited (seating|seats)|tempat (kecil|sempit|terbatas))\b/i,
+    dimension: "seating_capacity", value: "small", sentiment: "neutral",
+    pattern: re("(?:tempat(?:nya)? )?(?:kecil|sempit)|cozy|intimate|few (?:seats|tables)|limited (?:seating|seats)|tempat(?:nya)? terbatas"),
   },
   {
-    dimension: "time_limit",
-    value: "true",
-    sentiment: "negative",
-    pattern: /\b(batas waktu|time.?limit|dibatasi|ada (batasan|batas) (waktu|jam)|hanya \d+ jam|only \d+ hour|max \d+ hour)\b/i,
+    dimension: "time_limit", value: "true", sentiment: "negative",
+    pattern: re("batas(?:an)? (?:waktu|jam)|time.?limit|dibatasi|hanya \\d+ jam|only \\d+ hours?|max(?:imum|imal)? \\d+ (?:hours?|jam)"),
+    whenNegated: { value: "false", sentiment: "positive" },
   },
 ];
-
-// ─── Prayer room ──────────────────────────────────────────────────────────────
 
 const PRAYER_RULES: KeywordRule[] = [
   {
-    dimension: "prayer_room",
-    value: "true",
-    sentiment: "positive",
-    pattern: /\b(mushola|musola|musholla|prayer.?room|sholat|salat|sajadah|tempat (ibadah|sholat|salat))\b/i,
+    dimension: "prayer_room", value: "true", sentiment: "positive",
+    pattern: re(`${PRAYER}|sh?olat|salat|sajadah`),
+    whenNegated: { value: "false", sentiment: "negative" },
   },
   {
-    dimension: "prayer_room",
-    value: "small",
-    sentiment: "neutral",
-    pattern: /\b(mushola|musola).{0,30}(kecil|sempit|xs|mini|1 orang|satu orang|muat \d+ orang)\b/i,
+    dimension: "prayer_room", value: "small", sentiment: "neutral",
+    pattern: re(`${PRAYER}.{0,30}(?:kecil|sempit|xs|mini|small|tiny|1 orang|satu orang|muat \\d+ orang)`),
   },
   {
-    dimension: "prayer_room",
-    value: "basement",
-    sentiment: "neutral",
-    pattern: /\b(mushola|musola).{0,30}(basement|bawah|lantai (b|bawah|1))\b/i,
+    dimension: "prayer_room", value: "basement", sentiment: "neutral",
+    pattern: re(`${PRAYER}.{0,30}(?:basement|bawah|lantai (?:b|bawah|1))`),
   },
 ];
-
-// ─── Parking ──────────────────────────────────────────────────────────────────
 
 const PARKING_RULES: KeywordRule[] = [
   {
-    dimension: "parking",
-    value: "free",
-    sentiment: "positive",
-    pattern: /\b(parkir (gratis|free|mudah|luas|lapang|gampang|oke)|free parking|lahan parkir (luas|banyak|ada))\b/i,
+    dimension: "parking", value: "free", sentiment: "positive",
+    pattern: re(`${PARKING} (?:gratis|free|mudah|luas|lapang|gampang|oke|banyak)|(?:free|easy|ample|plenty of) parking|parking is (?:free|easy)`),
   },
   {
-    dimension: "parking",
-    value: "paid",
-    sentiment: "neutral",
-    pattern: /\b(parkir (berbayar|bayar|valet|mahal)|paid parking|parkir (susah|sempit|terbatas|dikit))\b/i,
+    dimension: "parking", value: "paid", sentiment: "neutral",
+    pattern: re(`${PARKING} (?:berbayar|bayar|valet|mahal|susah|sempit|terbatas|dikit)|(?:paid|limited) parking`),
   },
   {
-    dimension: "parking",
-    value: "none",
-    sentiment: "negative",
-    pattern: /\b(tidak ada parkir|ga ada parkir|no parking|parkir (nggak ada|ga ada|tidak ada))\b/i,
+    dimension: "parking", value: "none", sentiment: "negative", ownNegation: true,
+    pattern: re(`${NONE} (?:${PARKING}|parking)|(?:${PARKING}|parking) ${NONE}`),
   },
 ];
-
-// ─── Food ─────────────────────────────────────────────────────────────────────
 
 const FOOD_RULES: KeywordRule[] = [
   {
-    dimension: "food",
-    value: "good",
-    sentiment: "positive",
-    pattern: /\b(makanan (enak|lezat|good|great|recommended|oke)|food (good|great|tasty|nice|recommended)|menu (enak|good|banyak|variatif)|makan (enak|kenyang))\b/i,
+    dimension: "food", value: "good", sentiment: "positive",
+    pattern: re(`${FOOD}${GAP}(?:enak|lezat|good|great|tasty|delicious|nice|recommended|oke)|(?:good|great|tasty|delicious) food|menu(?:nya)? (?:enak|good|banyak|variatif)|makan (?:enak|kenyang)`),
+    whenNegated: { value: "poor", sentiment: "negative" },
   },
   {
-    dimension: "food",
-    value: "poor",
-    sentiment: "negative",
-    pattern: /\b(makanan (kurang|biasa|hambar|ga enak|tidak enak)|food (bad|mediocre|average|disappointing|bland))\b/i,
+    dimension: "food", value: "poor", sentiment: "negative",
+    pattern: re(`${FOOD}${GAP}(?:biasa|hambar|bad|mediocre|average|disappointing|bland)|(?:bad|bland|mediocre) food`),
   },
   {
-    dimension: "food",
-    value: "available",
-    sentiment: "neutral",
-    pattern: /\b(ada (makanan|food)|serve (food|meal)|menyajikan (makanan|menu))\b/i,
+    dimension: "food", value: "available", sentiment: "neutral",
+    pattern: re("ada (?:makanan|food)|serves? (?:food|meals?)|menyajikan (?:makanan|menu)"),
   },
 ];
-
-// ─── Price ────────────────────────────────────────────────────────────────────
 
 const PRICE_RULES: KeywordRule[] = [
   {
-    dimension: "price",
-    value: "budget",
-    sentiment: "positive",
-    pattern: /\b(murah|terjangkau|budget.?friendly|harga (terjangkau|murah|oke|ramah)|affordable|cheap|worth|value for money)\b/i,
+    dimension: "price", value: "budget", sentiment: "positive",
+    pattern: re("murah|terjangkau|budget.?friendly|harga(?:nya)? (?:oke|ramah)|affordable|cheap|worth|value for money"),
+    whenNegated: { value: "expensive", sentiment: "negative" },
   },
   {
-    dimension: "price",
-    value: "expensive",
-    sentiment: "negative",
-    pattern: /\b(mahal|pricey|overpriced|harga (mahal|tinggi|lumayan mahal)|kantong (bolong|tipis))\b/i,
+    dimension: "price", value: "expensive", sentiment: "negative",
+    pattern: re("mahal|expensive|pricey|overpriced|harga(?:nya)? tinggi|kantong (?:bolong|tipis)"),
+    whenNegated: { value: "budget", sentiment: "positive" },
   },
 ];
-
-// ─── All rules ────────────────────────────────────────────────────────────────
 
 export const ALL_RULES: KeywordRule[] = [
   ...WIFI_RULES,
@@ -269,3 +223,58 @@ export const ALL_RULES: KeywordRule[] = [
   ...FOOD_RULES,
   ...PRICE_RULES,
 ];
+
+// ─── Matching ─────────────────────────────────────────────────────────────────
+
+const CLAUSE_BREAK = /[,;!?\n]+|\.(?!\d)|\b(?:tapi|tetapi|namun|sedangkan|but|however|although|though|while)\b/i;
+
+const NEGATOR = String.raw`(?:tidak|tdk|nggak|ngga|enggak|gak|ga|gk|tak|bukan|belum|kurang|tanpa|no|not|never|without|\w+n't|cannot)`;
+/** Negator, then at most two words, then the match: "tidak ada [mushola]". */
+const NEGATED_BEFORE = new RegExp(String.raw`\b${NEGATOR}(?:\s+(?!(?:and|dan|or|atau)\b)\S+){0,2}\s+$`, "i");
+const NEGATED_INSIDE = new RegExp(String.raw`(?:^|\s)${NEGATOR}\s`, "i");
+/** Absence stated after the noun: "[mushola]nya ga ada". */
+const NEGATED_AFTER = new RegExp(String.raw`^\s*(?:is |are |was |juga |nya )?(?:${NEGATOR} (?:ada|tersedia|available)|unavailable)\b`, "i");
+/** "not too loud" is a middle value with its own rule, not the opposite of loud. */
+const SOFTENED = /\b(?:too|that|terlalu|begitu)\s+$/i;
+/** Phrases that contain a negator but do not negate anything. */
+const FALSE_NEGATION = /\b(?:no (?:problems?|issues?|complaints?|doubt)(?: with)?|(?:tidak|ga|gak|nggak) ada masalah(?: dengan)?|not only|(?:tidak|ga|gak|nggak) (?:hanya|cuma))\b/gi;
+
+/**
+ * Run every rule over a review, clause by clause. A dimension/value pair is
+ * reported at most once per review.
+ *
+ * ponytail: regex negation covers short, direct phrasing only. Sarcasm and
+ * long-range negation are the LLM pass's job.
+ */
+export function matchRules(text: string): RuleMatch[] {
+  const found = new Map<string, RuleMatch>();
+
+  for (const rawClause of text.replace(/[‘’]/g, "'").split(CLAUSE_BREAK)) {
+    const clause = rawClause.toLowerCase().replace(FALSE_NEGATION, " ").replace(/\s+/g, " ").trim();
+    if (!clause) continue;
+
+    for (const rule of ALL_RULES) {
+      const match = clause.match(rule.pattern);
+      if (!match || rule.unless?.test(text)) continue;
+
+      let { value, sentiment } = rule;
+      if (!rule.ownNegation) {
+        const before = clause.slice(0, match.index);
+        const after = clause.slice(match.index! + match[0].length);
+        const negatedBefore = NEGATED_BEFORE.test(before);
+        if (negatedBefore && SOFTENED.test(before)) continue;
+        if (negatedBefore || NEGATED_INSIDE.test(match[0]) || NEGATED_AFTER.test(after)) {
+          if (!rule.whenNegated) continue;
+          ({ value, sentiment } = rule.whenNegated);
+        }
+      }
+
+      const key = `${rule.dimension}:${value}`;
+      if (!found.has(key)) {
+        found.set(key, { dimension: rule.dimension, value, sentiment, evidence: rawClause.trim().slice(0, 80) });
+      }
+    }
+  }
+
+  return [...found.values()];
+}
