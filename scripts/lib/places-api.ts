@@ -415,7 +415,7 @@ export async function findNearestPrayerSpace(
 
 // ─── Misc mappers ─────────────────────────────────────────────────────────────
 
-export function mapPriceLevel(level?: string): 1 | 2 | 3 | 4 {
+export function mapPriceLevel(level?: string): 1 | 2 | 3 | 4 | null {
   const map: Record<string, 1 | 2 | 3 | 4> = {
     PRICE_LEVEL_FREE: 1,
     PRICE_LEVEL_INEXPENSIVE: 1,
@@ -423,5 +423,5 @@ export function mapPriceLevel(level?: string): 1 | 2 | 3 | 4 {
     PRICE_LEVEL_EXPENSIVE: 3,
     PRICE_LEVEL_VERY_EXPENSIVE: 4,
   };
-  return map[level ?? ""] ?? 2;
+  return map[level ?? ""] ?? null;
 }

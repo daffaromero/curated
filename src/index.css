@@ -55,6 +55,7 @@
   --color-wfc-blue-bg:       oklch(0.95 0.05 250);
   --color-wfc-teal:          oklch(0.50 0.13 195);   /* prayer room */
   --color-wfc-teal-bg:       oklch(0.95 0.04 195);
+  --color-wfc-unknown:       oklch(0.50 0 0);         /* no evidence either way */
 }
 
 body {

@@ -184,7 +184,7 @@ function cityFromLat(lat: number): "jakarta" | "yogyakarta" {
 
 /**
  * Infer prayerRoom from curator note.
- * Note: this is a best-effort guess; admin panel should be used to verify.
+ * Best-effort guess; confirm in person.
  */
 function inferPrayerRoom(note: string): boolean {
   return /mushola|mushalah|masjid|prayer room/i.test(note);
@@ -288,28 +288,11 @@ export async function syncFromMaps(opts: SyncOptions = {}): Promise<SyncSummary>
       photos:       "[]",
       googleRating: null,
       totalRatings: null,
-      openingHours: JSON.stringify(["Daily: 08:00–22:00"]),
       curatorNote:  entry.note || null,
-      // Link back to Google Maps for the admin panel
       website:      entry.mapsPath ? `https://www.google.com/maps${entry.mapsPath}` : null,
-      // WFC defaults — to be refined via admin panel
-      wfcPlugs:           "limited" as const,
-      wfcPrayerRoom:      inferPrayerRoom(entry.note),
-      wfcNoiseLevel:      "moderate" as const,
-      wfcParking:         "none" as const,
-      wfcWifiAvailable:   true,
-      wfcWifiSpeed:       "moderate" as const,
-      wfcWifiPassword:    true,
-      wfcSeatingTypes:    JSON.stringify(["solo", "communal"]),
-      wfcSeatingCapacity: "medium" as const,
-      wfcTimeLimitHours:  null,
-      wfcCoffeeSpecialty: true,
-      wfcNonCoffee:       true,
-      wfcFood:            false,
-      wfcMenuHighlights:  "[]",
-      wfcPriceRange:      2,
-      tags:               JSON.stringify([]),
-      lastVerified:       new Date().toISOString().split("T")[0],
+      // The list only tells us where a place is. Everything else stays null
+      // ("Unknown" in the UI) unless the curator's note mentions a mushola.
+      wfcPrayerRoom: inferPrayerRoom(entry.note) || null,
     };
 
     if (!dryRun) {

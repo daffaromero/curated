@@ -6,11 +6,8 @@ export function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs))
 }
 
-export function priceRangeLabel(range: 1 | 2 | 3 | 4): string {
-  return "Rp".repeat(range);
-}
-
-export function priceRangeText(range: 1 | 2 | 3 | 4): string {
+export function priceRangeText(range: 1 | 2 | 3 | 4 | null): string {
+  if (!range) return "Unknown";
   const map = {
     1: "Budget (< 30k)",
     2: "Mid-range (30–60k)",
@@ -20,59 +17,45 @@ export function priceRangeText(range: 1 | 2 | 3 | 4): string {
   return map[range];
 }
 
-export function wifiSpeedLabel(speed?: "slow" | "moderate" | "fast"): string {
-  if (!speed) return "WiFi";
-  return { slow: "Slow WiFi", moderate: "OK WiFi", fast: "Fast WiFi" }[speed];
+export function wifiLabel(wifi: Place["wfc"]["wifi"]): string {
+  if (wifi.available === null) return "Unknown";
+  if (!wifi.available) return "No WiFi";
+  return wifi.speed ? { slow: "Slow WiFi", moderate: "OK WiFi", fast: "Fast WiFi" }[wifi.speed] : "WiFi";
+}
+
+/** "ample" → "Ample", null → "Unknown" */
+export function valueLabel(value: string | null | undefined): string {
+  return value ? value[0].toUpperCase() + value.slice(1) : "Unknown";
 }
 
 export function cityLabel(city: string): string {
   return city === "jakarta" ? "Jakarta" : "Yogyakarta";
 }
 
-// ─── Semantic badge variants ──────────────────────────────────────────────
-// Returns className strings that map to our WFC semantic palette in index.css
+const TONES: Record<string, string> = {
+  fast: "green", ample: "green", quiet: "green", great: "green", good: "green",
+  moderate: "amber", limited: "amber", maybe: "amber",
+  slow: "red", none: "red", loud: "red", poor: "red",
+};
 
-export function noiseLevelVariant(level: "quiet" | "moderate" | "loud"): string {
-  return {
-    quiet:    "bg-[var(--color-wfc-green)] text-white",
-    moderate: "bg-[var(--color-wfc-amber)] text-white",
-    loud:     "bg-[var(--color-wfc-red)] text-white",
-  }[level];
+/** Colour for a WFC value or verdict; neutral grey when unknown. */
+export function toneColor(value: string | null | undefined): string {
+  const tone = value ? TONES[value] : undefined;
+  return tone ? `var(--color-wfc-${tone})` : "var(--color-wfc-unknown)";
 }
 
-/** @deprecated use noiseLevelVariant */
-export function noiseLevelColor(level: "quiet" | "moderate" | "loud"): string {
-  return { quiet: "var(--color-wfc-green)", moderate: "var(--color-wfc-amber)", loud: "var(--color-wfc-red)" }[level];
-}
+export const DEFAULT_FILTERS: PlaceFilters = {
+  city: "all",
+  wifiAvailable: false,
+  plugs: "any",
+  prayerRoom: null,
+  noiseLevel: "any",
+  parking: null,
+  maxPriceRange: 4,
+  query: "",
+};
 
-export function wifiSpeedVariant(speed?: "slow" | "moderate" | "fast"): string {
-  if (!speed) return "bg-muted text-muted-foreground";
-  return {
-    slow:     "bg-[var(--color-wfc-red)] text-white",
-    moderate: "bg-[var(--color-wfc-amber)] text-white",
-    fast:     "bg-[var(--color-wfc-green)] text-white",
-  }[speed];
-}
-
-/** @deprecated use wifiSpeedVariant */
-export function wifiSpeedColor(speed?: "slow" | "moderate" | "fast"): string {
-  if (!speed) return "var(--color-wfc-red)";
-  return { slow: "var(--color-wfc-red)", moderate: "var(--color-wfc-amber)", fast: "var(--color-wfc-green)" }[speed];
-}
-
-export function plugsVariant(plugs: "none" | "limited" | "ample"): string {
-  return {
-    ample:   "bg-[var(--color-wfc-green)] text-white",
-    limited: "bg-[var(--color-wfc-amber)] text-white",
-    none:    "bg-[var(--color-wfc-red)] text-white",
-  }[plugs];
-}
-
-export function plugsColor(plugs: "none" | "limited" | "ample"): string {
-  return { ample: "var(--color-wfc-green)", limited: "var(--color-wfc-amber)", none: "var(--color-wfc-red)" }[plugs];
-}
-
-// ─── Filter logic (still used by API query builder) ──────────────────────
+// ─── Filter logic for the static demo; the API does the same in SQL ───────
 
 export function filterPlaces(places: Place[], filters: PlaceFilters): Place[] {
   return places.filter((p) => {
@@ -81,8 +64,8 @@ export function filterPlaces(places: Place[], filters: PlaceFilters): Place[] {
     if (filters.plugs !== "any" && p.wfc.plugs !== filters.plugs) return false;
     if (filters.prayerRoom === true && !p.wfc.prayerRoom) return false;
     if (filters.noiseLevel !== "any" && p.wfc.noiseLevel !== filters.noiseLevel) return false;
-    if (filters.parking === true && p.wfc.parking === "none") return false;
-    if (p.wfc.menu.priceRange > filters.maxPriceRange) return false;
+    if (filters.parking === true && (p.wfc.parking ?? "none") === "none") return false;
+    if (filters.maxPriceRange < 4 && (p.wfc.menu.priceRange ?? 4) > filters.maxPriceRange) return false;
     if (filters.query) {
       const q = filters.query.toLowerCase();
       if (!p.name.toLowerCase().includes(q) && !p.area.toLowerCase().includes(q)) return false;

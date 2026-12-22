@@ -13,9 +13,7 @@ dist-ssr
 *.local
 
 # Database
-curated.db
-curated.db-shm
-curated.db-wal
+curated.db*
 drizzle/
 
 # Personal place data — not for public repo

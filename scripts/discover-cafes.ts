@@ -443,7 +443,6 @@ for (const [i, { place, area }] of candidates.entries()) {
   }
 
   const id = makeReadableId(name, area.name, taken);
-  const columns = verdictToColumns(verdict);
   const nearbyNote =
     verdict.prayerRoom.status === "nearby" && verdict.prayerRoom.nearest
       ? ` Prayer: ${verdict.prayerRoom.nearest.name} ${verdict.prayerRoom.nearest.meters}m away.`
@@ -473,20 +472,8 @@ for (const [i, { place, area }] of candidates.entries()) {
       `Auto-discovered ${new Date().toISOString().slice(0, 10)}: WFC ${verdict.score}/100 ` +
       `(${verdict.label}, ${Math.round(verdict.coverage * 100)}% coverage). ` +
       `${verdict.reasons.join("; ")}.${nearbyNote} Unverified: visit to confirm.`,
-    wfcPlugs: columns.wfcPlugs,
-    wfcPrayerRoom: columns.wfcPrayerRoom,
-    wfcNoiseLevel: columns.wfcNoiseLevel,
-    wfcParking: columns.wfcParking,
-    wfcWifiAvailable: columns.wfcWifiAvailable,
-    wfcWifiSpeed: columns.wfcWifiSpeed,
-    wfcWifiPassword: true,
-    wfcSeatingTypes: JSON.stringify(details.outdoorSeating ? ["solo", "outdoor"] : ["solo"]),
-    wfcSeatingCapacity: columns.wfcSeatingCapacity,
-    wfcTimeLimitHours: columns.wfcTimeLimitHours,
-    wfcCoffeeSpecialty: details.servesCoffee ?? true,
-    wfcNonCoffee: true,
-    wfcFood: columns.wfcFood,
-    wfcMenuHighlights: "[]",
+    ...verdictToColumns(verdict),
+    wfcSeatingTypes: JSON.stringify(details.outdoorSeating ? ["outdoor"] : []),
     wfcPriceRange: mapPriceLevel(details.priceLevel),
     tags: JSON.stringify(["auto-discovered", "unverified"]),
     lastVerified: "",

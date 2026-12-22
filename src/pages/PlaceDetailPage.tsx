@@ -17,15 +17,8 @@ import {
 } from "lucide-react";
 import { usePlace } from "@/hooks/usePlace";
 import { Badge } from "@/components/ui/badge";
-import {
-  cn,
-  noiseLevelVariant,
-  wifiSpeedVariant,
-  plugsVariant,
-  wifiSpeedLabel,
-  cityLabel,
-  priceRangeText,
-} from "@/lib/utils";
+import { cn, cityLabel, priceRangeText, toneColor, valueLabel, wifiLabel } from "@/lib/utils";
+import { VerdictPanel } from "@/components/VerdictPanel";
 
 const SEATING_LABELS: Record<string, string> = {
   solo: "Solo desks",
@@ -158,66 +151,43 @@ export function PlaceDetailPage() {
         )}
       </div>
 
+      {place.verdict && (
+        <Section title="Why this score">
+          <VerdictPanel verdict={place.verdict} />
+        </Section>
+      )}
+
       {/* Two column grid */}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
         {/* WFC Features */}
         <Section title="Cafe Details">
           <WfcRow
-            icon={<Wifi className="w-4 h-4" />}
+            icon={wfc.wifi.available === false ? <WifiOff className="w-4 h-4" /> : <Wifi className="w-4 h-4" />}
             label="WiFi"
             value={
-              wfc.wifi.available ? (
-                <span
-                  className={cn(
-                    "px-2 py-0.5 rounded-full text-xs font-medium",
-                    wifiSpeedVariant(wfc.wifi.speed)
-                  )}
-                >
-                  {wifiSpeedLabel(wfc.wifi.speed)}
-                  {wfc.wifi.requiresPassword ? " (password)" : " (open)"}
-                </span>
-              ) : (
-                <span className="text-muted-foreground flex items-center gap-1 text-sm">
-                  <WifiOff className="w-3.5 h-3.5" /> Not available
-                </span>
-              )
+              <Pill tone={wfc.wifi.available === false ? "none" : wfc.wifi.speed}>
+                {wifiLabel(wfc.wifi)}
+                {wfc.wifi.available && wfc.wifi.requiresPassword !== null &&
+                  (wfc.wifi.requiresPassword ? " (password)" : " (open)")}
+              </Pill>
             }
           />
           <WfcRow
             icon={<Plug className="w-4 h-4" />}
             label="Power plugs"
-            value={
-              <span
-                className={cn(
-                  "px-2 py-0.5 rounded-full text-xs font-medium",
-                  plugsVariant(wfc.plugs)
-                )}
-              >
-                {wfc.plugs.charAt(0).toUpperCase() + wfc.plugs.slice(1)}
-              </span>
-            }
+            value={<Pill tone={wfc.plugs}>{valueLabel(wfc.plugs)}</Pill>}
           />
           <WfcRow
-            icon={
-              wfc.noiseLevel === "quiet" ? (
-                <VolumeX className="w-4 h-4" />
-              ) : (
-                <Volume2 className="w-4 h-4" />
-              )
-            }
+            icon={wfc.noiseLevel === "quiet" ? <VolumeX className="w-4 h-4" /> : <Volume2 className="w-4 h-4" />}
             label="Noise level"
-            value={
-              <span className={cn("px-2 py-0.5 rounded-full text-xs font-medium", noiseLevelVariant(wfc.noiseLevel))}>
-                {wfc.noiseLevel.charAt(0).toUpperCase() + wfc.noiseLevel.slice(1)}
-              </span>
-            }
+            value={<Pill tone={wfc.noiseLevel}>{valueLabel(wfc.noiseLevel)}</Pill>}
           />
           <WfcRow
             icon={<span className="text-base">🕌</span>}
             label="Prayer room"
             value={
               <span className={cn("text-sm font-medium", wfc.prayerRoom ? "text-[var(--color-wfc-teal)]" : "text-muted-foreground")}>
-                {wfc.prayerRoom ? "Available" : "Not available"}
+                {wfc.prayerRoom === null ? "Unknown" : wfc.prayerRoom ? "Available" : "Not available"}
               </span>
             }
           />
@@ -225,21 +195,8 @@ export function PlaceDetailPage() {
             icon={<Car className="w-4 h-4" />}
             label="Parking"
             value={
-              <span className="text-sm capitalize">
-                {wfc.parking === "none" ? (
-                  <span className="text-muted-foreground">Not available</span>
-                ) : (
-                  <span
-                    className={cn(
-                      "font-medium",
-                      wfc.parking === "free"
-                        ? "text-[var(--color-wfc-green)]"
-                        : "text-[var(--color-wfc-amber)]"
-                    )}
-                  >
-                    {wfc.parking === "free" ? "Free" : "Paid"}
-                  </span>
-                )}
+              <span className="text-sm font-medium text-muted-foreground">
+                {wfc.parking === "none" ? "Not available" : valueLabel(wfc.parking)}
               </span>
             }
           />
@@ -269,13 +226,8 @@ export function PlaceDetailPage() {
             <p className="text-sm text-muted-foreground mt-2">
               Capacity:{" "}
               <span className="font-medium text-foreground capitalize">
-                {wfc.seating.capacity}
+                {valueLabel(wfc.seating.capacity)}
               </span>
-              {!wfc.seating.timeLimitHours && (
-                <span className="ml-2 text-[var(--color-wfc-green)] text-xs font-medium">
-                  No time limit
-                </span>
-              )}
             </p>
           </div>
         </Section>
@@ -302,7 +254,7 @@ export function PlaceDetailPage() {
                 </Badge>
               )}
             </div>
-            {wfc.menu.highlights && (
+            {!!wfc.menu.highlights?.length && (
               <div>
                 <p className="text-xs font-medium text-muted-foreground uppercase tracking-wide mb-1.5">
                   Highlights
@@ -328,6 +280,7 @@ export function PlaceDetailPage() {
 
         {/* Opening hours */}
         <Section title="Opening Hours">
+          {place.openingHours.length === 0 && <p className="text-sm text-muted-foreground">Unknown</p>}
           <ul className="space-y-1">
             {place.openingHours.map((h) => (
               <li key={h} className="text-sm text-muted-foreground flex items-center gap-2">
@@ -341,14 +294,20 @@ export function PlaceDetailPage() {
 
       {/* Last verified */}
       <p className="text-xs text-muted-foreground pt-2 border-t border-border">
-        WFC details last verified:{" "}
-        <span className="font-medium">
-          {new Date(place.lastVerified).toLocaleDateString("en-GB", {
-            day: "numeric",
-            month: "long",
-            year: "numeric",
-          })}
-        </span>
+        {place.lastVerified ? (
+          <>
+            WFC details last verified:{" "}
+            <span className="font-medium">
+              {new Date(place.lastVerified).toLocaleDateString("en-GB", {
+                day: "numeric",
+                month: "long",
+                year: "numeric",
+              })}
+            </span>
+          </>
+        ) : (
+          "WFC details not yet verified in person"
+        )}
         . Spotted something wrong?{" "}
         <a href="https://github.com/daffaromero/curated" target="_blank" rel="noopener noreferrer" className="text-[var(--color-wfc-amber)] hover:underline">
           Suggest an edit
@@ -391,6 +350,14 @@ function WfcRow({
       </div>
       <div>{value}</div>
     </div>
+  );
+}
+
+function Pill({ tone, children }: { tone: string | null | undefined; children: React.ReactNode }) {
+  return (
+    <span className="px-2 py-0.5 rounded-full text-xs font-medium text-white" style={{ backgroundColor: toneColor(tone) }}>
+      {children}
+    </span>
   );
 }
 

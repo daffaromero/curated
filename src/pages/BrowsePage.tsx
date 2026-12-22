@@ -3,18 +3,8 @@ import { useSearchParams } from "react-router";
 import { usePlaces } from "../hooks/usePlaces";
 import { PlaceCard } from "../components/PlaceCard";
 import { FilterBar } from "../components/FilterBar";
+import { DEFAULT_FILTERS } from "@/lib/utils";
 import type { PlaceFilters } from "../types/place";
-
-const DEFAULT_FILTERS: PlaceFilters = {
-  city: "all",
-  wifiAvailable: false,
-  plugs: "any",
-  prayerRoom: null,
-  noiseLevel: "any",
-  parking: null,
-  maxPriceRange: 4,
-  query: "",
-};
 
 const CITY_META: Record<PlaceFilters["city"], { name: string; color: string }> = {
   all:        { name: "All cities",  color: "var(--background)" },

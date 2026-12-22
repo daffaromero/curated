@@ -20,22 +20,23 @@ export const places = sqliteTable("places", {
   instagram:     text("instagram"),
   curatorNote:   text("curator_note"),
 
-  // ─── WFC features (flat for SQL filtering) ───────────────────────────────
-  wfcPlugs:              text("wfc_plugs").notNull().default("limited"),
-  wfcPrayerRoom:         integer("wfc_prayer_room", { mode: "boolean" }).notNull().default(false),
-  wfcNoiseLevel:         text("wfc_noise_level").notNull().default("moderate"),
-  wfcParking:            text("wfc_parking").notNull().default("none"),
-  wfcWifiAvailable:      integer("wfc_wifi_available", { mode: "boolean" }).notNull().default(true),
+  // ─── WFC features (flat for SQL filtering). null = nobody has told us ────
+  wfcPlugs:              text("wfc_plugs"),
+  wfcPrayerRoom:         integer("wfc_prayer_room", { mode: "boolean" }),
+  wfcNoiseLevel:         text("wfc_noise_level"),
+  wfcParking:            text("wfc_parking"),
+  wfcWifiAvailable:      integer("wfc_wifi_available", { mode: "boolean" }),
   wfcWifiSpeed:          text("wfc_wifi_speed"),                // null if unknown
-  wfcWifiPassword:       integer("wfc_wifi_password", { mode: "boolean" }).notNull().default(true),
+  wfcWifiPassword:       integer("wfc_wifi_password", { mode: "boolean" }),
   wfcSeatingTypes:       text("wfc_seating_types").notNull().default("[]"),  // JSON string[]
-  wfcSeatingCapacity:    text("wfc_seating_capacity").notNull().default("medium"),
-  wfcTimeLimitHours:     real("wfc_time_limit_hours"),          // null = no limit
-  wfcCoffeeSpecialty:    integer("wfc_coffee_specialty", { mode: "boolean" }).notNull().default(false),
-  wfcNonCoffee:          integer("wfc_non_coffee", { mode: "boolean" }).notNull().default(true),
-  wfcFood:               integer("wfc_food", { mode: "boolean" }).notNull().default(false),
+  wfcSeatingCapacity:    text("wfc_seating_capacity"),
+  wfcTimeLimitHours:     real("wfc_time_limit_hours"),          // null = none known
+  wfcCoffeeSpecialty:    integer("wfc_coffee_specialty", { mode: "boolean" }),
+  wfcNonCoffee:          integer("wfc_non_coffee", { mode: "boolean" }),
+  wfcFood:               integer("wfc_food", { mode: "boolean" }),
   wfcMenuHighlights:     text("wfc_menu_highlights").notNull().default("[]"), // JSON string[]
-  wfcPriceRange:         integer("wfc_price_range").notNull().default(2),     // 1–4
+  wfcPriceRange:         integer("wfc_price_range"),                      // 1 to 4
+  verdict:               text("verdict"),                                 // JSON WfcVerdict, null for hand-entered rows
 
   // ─── Meta ─────────────────────────────────────────────────────────────────
   tags:          text("tags").notNull().default("[]"),           // JSON string[]
