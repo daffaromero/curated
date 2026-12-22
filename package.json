@@ -6,7 +6,7 @@
   "scripts": {
     "dev": "bunx --bun concurrently \"bunx --bun vite\" \"bun --watch server/index.ts\"",
     "build": "tsc -b && bunx --bun vite build",
-    "build:demo": "tsc -b && VITE_DEMO=1 bunx --bun vite build --base=/curated/ && for page in 404 browse try; do cp dist/index.html dist/$page.html; done",
+    "build:demo": "tsc -b && VITE_DEMO=1 bunx --bun vite build --base=/curated/ && for page in 404 browse try label; do cp dist/index.html dist/$page.html; done",
     "lint": "bunx --bun eslint .",
     "test": "bun test",
     "preview": "bunx --bun vite preview",
@@ -20,6 +20,7 @@
     "discover": "bun run scripts/discover-cafes.ts",
     "discover:dry": "bun run scripts/discover-cafes.ts --dry-run",
     "discover:cheap": "bun run scripts/discover-cafes.ts --dry-run --no-llm --pages 1 --limit 10",
+    "eval": "bun run scripts/evaluate.ts",
     "analyze": "bun run scripts/analyze-reviews.ts",
     "analyze:dry": "bun run scripts/analyze-reviews.ts --dry-run",
     "analyze:keywords": "bun run scripts/analyze-reviews.ts --no-llm --dry-run"

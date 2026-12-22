@@ -36,6 +36,8 @@ export interface WfcSignal {
   confidence: SignalConfidence;
   /** The exact review snippet that produced this signal */
   evidence: string;
+  /** Position of the matching words in normalizeText(review); keyword signals only */
+  span?: [number, number];
   /** "keyword" = regex match, "llm" = model extraction */
   source: "keyword" | "llm";
 }

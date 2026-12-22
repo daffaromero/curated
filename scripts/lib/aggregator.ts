@@ -34,6 +34,10 @@ const SOURCE_WEIGHT: Record<WfcSignal["source"], number> = {
 const RECENCY_CUTOFF_DAYS = 90;
 const RECENCY_BOOST = 1.3;
 
+/** Reviews that must mention a dimension before it counts. */
+export const minMentionsFor = (dimension: WfcSignal["dimension"]) =>
+  SINGLE_MENTION_DIMENSIONS.includes(dimension) ? 1 : 2;
+
 // Dimensions that we trust from a single mention
 const SINGLE_MENTION_DIMENSIONS: WfcSignal["dimension"][] = [
   "prayer_room",
@@ -107,8 +111,7 @@ export function aggregateSignals(allReviewSignals: ReviewSignals[]): DimensionSc
     const mentionCount = reviewIds.size;
 
     // Skip weak signals unless they're high-trust dimensions
-    const minMentions = SINGLE_MENTION_DIMENSIONS.includes(dimension) ? 1 : 2;
-    if (mentionCount < minMentions) continue;
+    if (mentionCount < minMentionsFor(dimension)) continue;
 
     // Weighted vote for best value
     const valueWeights = new Map<string, number>();

@@ -20,6 +20,9 @@ drizzle/
 # Personal place data — not for public repo
 src/data/places.ts
 
+# Hand-labelled reviews: other people's text, keep it local
+eval/
+
 # Discovery run output
 reports/
 

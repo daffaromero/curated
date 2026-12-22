@@ -38,6 +38,8 @@ const TONES: Record<string, string> = {
   slow: "red", none: "red", loud: "red", poor: "red",
 };
 
+export const hasTone = (value: string) => value in TONES;
+
 /** Colour for a WFC value or verdict; neutral grey when unknown. */
 export function toneColor(value: string | null | undefined): string {
   const tone = value ? TONES[value] : undefined;

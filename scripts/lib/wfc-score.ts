@@ -69,6 +69,11 @@ const RUBRIC: Partial<Record<Dimension, Rubric>> = {
   },
 };
 
+/** The rubric's dimensions and weights, in display order. */
+export const RUBRIC_DIMENSIONS = (Object.entries(RUBRIC) as Array<[Dimension, Rubric]>).map(
+  ([dimension, { label, weight }]) => ({ dimension, label, weight })
+);
+
 const RUBRIC_TOTAL = Object.values(RUBRIC).reduce((n, r) => n + r!.weight, 0);
 
 // ─── Public types ─────────────────────────────────────────────────────────────
@@ -235,9 +240,12 @@ export function judgePrayerRoom(input: PrayerRoomInput): PrayerRoomVerdict {
 
 // ─── Verdict ──────────────────────────────────────────────────────────────────
 
+/** Below this share of the rubric, the label is "unknown" whatever the score. */
+export const MIN_COVERAGE = 0.35;
+
 function labelFor(score: number, coverage: number): WfcVerdictLabel {
   // Too little evidence to call it either way.
-  if (coverage < 0.35) return "unknown";
+  if (coverage < MIN_COVERAGE) return "unknown";
   if (score >= 80) return "great";
   if (score >= 62) return "good";
   if (score >= 42) return "maybe";

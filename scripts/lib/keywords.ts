@@ -34,6 +34,8 @@ export interface RuleMatch {
   value: string;
   sentiment: Sentiment;
   evidence: string;
+  /** Where the words are, including any negation: [start, end) */
+  span: [number, number];
 }
 
 // ─── Shared vocabulary ────────────────────────────────────────────────────────
@@ -239,39 +241,59 @@ const SOFTENED = /\b(?:too|that|terlalu|begitu)\s+$/i;
 /** Phrases that contain a negator but do not negate anything. */
 const FALSE_NEGATION = /\b(?:no (?:problems?|issues?|complaints?|doubt)(?: with)?|(?:tidak|ga|gak|nggak) ada masalah(?: dengan)?|not only|(?:tidak|ga|gak|nggak) (?:hanya|cuma))\b/gi;
 
+/** Straight quotes and single spaces, so rules and spans agree on positions. */
+export function normalizeText(text: string): string {
+  return text.replace(/[‘’]/g, "'").replace(/[^\S\n]+/g, " ");
+}
+
 /**
  * Run every rule over a review, clause by clause. A dimension/value pair is
- * reported at most once per review.
+ * reported at most once per review. Spans index into normalizeText(text).
  *
  * ponytail: regex negation covers short, direct phrasing only. Sarcasm and
  * long-range negation are the LLM pass's job.
  */
 export function matchRules(text: string): RuleMatch[] {
   const found = new Map<string, RuleMatch>();
+  const normalized = normalizeText(text);
+  let clauseStart = 0;
 
-  for (const rawClause of text.replace(/[‘’]/g, "'").split(CLAUSE_BREAK)) {
-    const clause = rawClause.toLowerCase().replace(FALSE_NEGATION, " ").replace(/\s+/g, " ").trim();
-    if (!clause) continue;
+  // The capture group keeps the separators, which keeps the offsets right.
+  for (const rawClause of normalized.split(new RegExp(`(${CLAUSE_BREAK.source})`, "i"))) {
+    const offset = clauseStart;
+    clauseStart += rawClause.length;
+    // Blank out rather than remove, again to keep the offsets right.
+    const clause = rawClause.toLowerCase().replace(FALSE_NEGATION, (m) => " ".repeat(m.length));
+    if (!clause.trim()) continue;
 
     for (const rule of ALL_RULES) {
       const match = clause.match(rule.pattern);
-      if (!match || rule.unless?.test(text)) continue;
+      if (!match || rule.unless?.test(normalized)) continue;
 
       let { value, sentiment } = rule;
+      let start = match.index!;
+      let end = start + match[0].length;
+
       if (!rule.ownNegation) {
-        const before = clause.slice(0, match.index);
-        const after = clause.slice(match.index! + match[0].length);
-        const negatedBefore = NEGATED_BEFORE.test(before);
+        const before = clause.slice(0, start);
+        const negatedBefore = before.match(NEGATED_BEFORE);
+        const negatedAfter = clause.slice(end).match(NEGATED_AFTER);
         if (negatedBefore && SOFTENED.test(before)) continue;
-        if (negatedBefore || NEGATED_INSIDE.test(match[0]) || NEGATED_AFTER.test(after)) {
+        if (negatedBefore || negatedAfter || NEGATED_INSIDE.test(match[0])) {
           if (!rule.whenNegated) continue;
           ({ value, sentiment } = rule.whenNegated);
+          if (negatedBefore) start = negatedBefore.index!;
+          if (negatedAfter) end += negatedAfter[0].length;
         }
       }
 
       const key = `${rule.dimension}:${value}`;
       if (!found.has(key)) {
-        found.set(key, { dimension: rule.dimension, value, sentiment, evidence: rawClause.trim().slice(0, 80) });
+        found.set(key, {
+          dimension: rule.dimension, value, sentiment,
+          evidence: rawClause.trim().slice(0, 80),
+          span: [offset + start, offset + end],
+        });
       }
     }
   }
