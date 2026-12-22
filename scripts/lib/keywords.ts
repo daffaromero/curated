@@ -92,7 +92,7 @@ const PLUGS_RULES: KeywordRule[] = [
     pattern: re(
       `(?:banyak|plenty(?: of)?|lots of|a lot of|many|ample|enough|sufficient|cukup)(?:\\s+\\S+){0,2}?\\s+${PLUG}` +
       `|${PLUG}${GAP}(?:banyak|plenty|lots|ample|tersedia|available|everywhere|di ?mana.?mana)` +
-      `|${PLUG} (?:at|on|by|di|near) (?:every|each|setiap|tiap)`
+      `|${PLUG} (?:ada |available )?(?:at|on|by|di|near) (?:every|each|setiap|tiap)`
     ),
     whenNegated: { value: "limited", sentiment: "negative" },
   },

@@ -2,7 +2,8 @@
 /**
  * scripts/db-seed.ts
  *
- * Seeds curated.db from the existing src/data/places.ts file.
+ * Seeds curated.db from src/data/places.ts if you have one, otherwise from the
+ * fictional sample cafes.
  * Run once (or with --reset to wipe + reseed):
  *
  *   bun run db:seed
@@ -11,8 +12,17 @@
 
 import { db } from "../server/db/client";
 import { places as placesTable } from "../server/db/schema";
-import { places as rawPlaces } from "../src/data/places";
 import { eq } from "drizzle-orm";
+import { existsSync } from "fs";
+import { join } from "path";
+import { buildSamplePlaces } from "../src/data/sample-places";
+import type { Place } from "../src/types/place";
+
+// A personal, gitignored list wins if there is one; everyone else gets samples.
+const PERSONAL = join(import.meta.dir, "../src/data/places.ts");
+const rawPlaces: Place[] = existsSync(PERSONAL)
+  ? (await import(PERSONAL)).places
+  : await buildSamplePlaces();
 
 const isReset = process.argv.includes("--reset");
 
@@ -35,7 +45,7 @@ for (const place of rawPlaces) {
     .get();
 
   if (existing && !isReset) {
-    console.log(`   ↩  ${place.name} — already in DB, skipping`);
+    console.log(`   ↩  ${place.name}, already in DB, skipping`);
     skipped++;
     continue;
   }
@@ -74,6 +84,7 @@ for (const place of rawPlaces) {
       wfcPriceRange: place.wfc.menu.priceRange,
       tags: JSON.stringify(place.tags),
       lastVerified: place.lastVerified,
+      verdict: place.verdict ? JSON.stringify(place.verdict) : null,
     })
     .onConflictDoUpdate({
       target: placesTable.id,

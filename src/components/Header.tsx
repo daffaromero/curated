@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Link } from "react-router";
 import { RefreshCw } from "lucide-react";
+import { IS_DEMO } from "@/lib/api";
 
 type SyncState = "idle" | "syncing" | "done" | "error";
 
@@ -43,6 +44,7 @@ export function Header() {
         </Link>
         <nav className="flex items-center gap-1 text-sm">
           <Link to="/browse" className="px-3 py-1.5 font-medium text-background/75 hover:text-background hover:bg-background/10 transition-colors">Browse</Link>
+          <Link to="/try" className="px-3 py-1.5 font-medium text-background/75 hover:text-background hover:bg-background/10 transition-colors">Try it</Link>
           <a
             href="https://github.com/daffaromero/curated"
             target="_blank"
@@ -51,16 +53,18 @@ export function Header() {
           >
             GitHub
           </a>
-          <button
-            type="button"
-            onClick={handleSync}
-            disabled={state === "syncing"}
-            title="Pull new places from the Google Maps saved list"
-            className="ml-1 inline-flex items-center gap-1.5 px-3 py-1.5 font-medium text-foreground bg-[var(--color-wfc-green)] hover:opacity-80 transition-opacity disabled:opacity-60 disabled:cursor-wait"
-          >
-            <RefreshCw className={`w-3.5 h-3.5 ${state === "syncing" ? "animate-spin" : ""}`} />
-            {label}
-          </button>
+          {!IS_DEMO && (
+            <button
+              type="button"
+              onClick={handleSync}
+              disabled={state === "syncing"}
+              title="Pull new places from the Google Maps saved list"
+              className="ml-1 inline-flex items-center gap-1.5 px-3 py-1.5 font-medium text-foreground bg-[var(--color-wfc-green)] hover:opacity-80 transition-opacity disabled:opacity-60 disabled:cursor-wait"
+            >
+              <RefreshCw className={`w-3.5 h-3.5 ${state === "syncing" ? "animate-spin" : ""}`} />
+              {label}
+            </button>
+          )}
         </nav>
       </div>
     </header>

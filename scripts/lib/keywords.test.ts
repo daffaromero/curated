@@ -12,6 +12,7 @@ const CASES: Array<[text: string, expected: string[]]> = [
   ["wifinya ga lemot", ["wifi_speed=moderate"]],
   ["tidak ada wifi", ["wifi_available=false"]],
   ["colokan susah dicari", ["plugs=limited"]],
+  ["colokan ada di setiap meja", ["plugs=ample"]],
   ["ga ada colokan", ["plugs=none"]],
   ["tempatnya tenang", ["noise=quiet"]],
   ["tidak berisik", ["noise=quiet"]],

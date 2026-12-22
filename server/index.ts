@@ -34,10 +34,9 @@ const PORT = parseInt(process.env.PORT ?? "3001", 10);
 
 console.log(`\n🚀  Curated. API running on http://localhost:${PORT}\n`);
 
-// Refresh the place list from the Maps saved list on boot, so a restart is
-// enough to pick up newly-added cafes. Non-blocking (server starts immediately)
-// and non-fatal. Opt out with SYNC_ON_BOOT=false.
-if (process.env.SYNC_ON_BOOT !== "false") {
+// Set SYNC_ON_BOOT=true to pull newly saved places from the Maps lists on every
+// start. Off by default so a fresh clone does not import someone else's list.
+if (process.env.SYNC_ON_BOOT === "true") {
   syncFromMaps()
     .then((s) => {
       if (s.added > 0) {

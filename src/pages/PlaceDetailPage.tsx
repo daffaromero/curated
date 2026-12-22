@@ -30,7 +30,7 @@ const SEATING_LABELS: Record<string, string> = {
 
 export function PlaceDetailPage() {
   const { id } = useParams<{ id: string }>();
-  const { place, loading, error } = usePlace(id);
+  const { place, loading, error } = usePlace(id ?? "");
 
   if (loading) {
     return (
@@ -117,7 +117,7 @@ export function PlaceDetailPage() {
 
       {/* Links row */}
       <div className="flex flex-wrap gap-3">
-        <a
+        {!place.tags.includes("sample") && <a
           href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(place.name + " " + place.address)}`}
           target="_blank"
           rel="noopener noreferrer"
@@ -126,7 +126,7 @@ export function PlaceDetailPage() {
           <MapPin className="w-3.5 h-3.5" />
           Open in Google Maps
           <ExternalLink className="w-3 h-3 opacity-50" />
-        </a>
+        </a>}
         {place.website && (
           <a
             href={place.website}

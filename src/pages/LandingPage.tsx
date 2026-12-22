@@ -38,10 +38,10 @@ export function LandingPage() {
           Curated<span className="inline-block w-2.5 h-2.5 bg-[var(--color-wfc-green)] flex-shrink-0" />
         </span>
         <Link
-          to="/browse"
+          to="/try"
           className="flex items-center gap-1.5 text-sm font-semibold text-background/80 hover:text-background transition-colors"
         >
-          Browse all
+          Try the scorer
           <ArrowRight className="w-3.5 h-3.5" />
         </Link>
       </header>
